@@ -1,0 +1,7 @@
+.sites-local/
+.sites-cache/
+node_modules/
+*.tar.gz
+*.zip
+.DS_Store
+preview*.jpg

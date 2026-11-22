@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101310">
+  <meta name="description" content="Изучи разъёмы материнской платы и собери компьютер в 3D или дополненной реальности.">
+  <title>PC / LAB — Собери. Изучи. Запомни.</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./assets/aframe.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg class="icon-defs" aria-hidden="true"><defs>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx=".5"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M7 12h10m-5-5v10"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 9 5v9l-9 5-9-5V8l9-5Zm0 10 9-5M3 8l9 5v9m-4.5-16.5 9 5"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5m0 3h.01"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.7 7M3 4v6h6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  </defs></svg>
+  <header class="header">
+    <a class="brand" href="./" aria-label="PC LAB — главная"><span class="brand-mark"><svg><use href="#i-chip"/></svg></span><span>PC<span class="brand-slash"> / </span>LAB<span class="brand-sub">ИНТЕРАКТИВНАЯ ЛАБОРАТОРИЯ</span></span></a>
+    <div class="header-right"><span class="project-tag">УЧЕБНЫЙ ПРОЕКТ</span><button class="help-button" id="help-button"><svg><use href="#i-help"/></svg><span>Как это работает</span></button></div>
+  </header>
+  <main class="app">
+    <section class="intro"><div><p class="eyebrow"><span></span> ПРАКТИКА В ДОПОЛНЕННОЙ РЕАЛЬНОСТИ</p><h1>Твой первый <span>компьютер.</span></h1><p class="intro-copy">Разберись в деталях. Найди разъёмы. Собери сам.</p></div><div class="lesson-tag"><span>ЛАБОРАТОРНАЯ РАБОТА</span><strong>Сборка компьютера</strong><span>3 компонента · ~5 минут</span></div></section>
+    <div class="workspace">
+      <aside class="components panel" aria-label="Комплектующие">
+        <div class="panel-heading"><h2>Комплектующие</h2><span class="small-tag">03</span></div>
+        <p class="muted panel-copy">Выбери деталь для установки</p>
+        <div class="parts-list">
+          <button class="part-card selected" data-part="cpu" aria-pressed="true"><span class="part-art cpu-art"><span class="mini-cpu">CPU</span></span><span class="part-copy"><span class="part-code">01 / CPU</span><strong>Процессор</strong><span class="part-spec">Сокет LGA 1700</span><span class="part-status">Выбрано</span></span><span class="part-indicator"></span></button>
+          <button class="part-card" data-part="ram" aria-pressed="false"><span class="part-art ram-art"><span class="mini-ram"><i></i><i></i><i></i><i></i></span></span><span class="part-copy"><span class="part-code">02 / RAM</span><strong>Оперативная память</strong><span class="part-spec">DDR4 · 8 ГБ</span><span class="part-status">Не установлено</span></span><span class="part-indicator"></span></button>
+          <button class="part-card" data-part="ssd" aria-pressed="false"><span class="part-art ssd-art"><span class="mini-ssd"><i></i><b>NVMe</b></span></span><span class="part-copy"><span class="part-code">03 / SSD</span><strong>Накопитель</strong><span class="part-spec">M.2 NVMe · 512 ГБ</span><span class="part-status">Не установлено</span></span><span class="part-indicator"></span></button>
+        </div>
+        <div class="side-note"><svg><use href="#i-info"/></svg><p>У каждой детали свой разъём.<br>Ошибаться — часть обучения.</p></div>
+        <button class="reset-button" id="reset-button"><svg><use href="#i-reset"/></svg>Начать заново</button>
+      </aside>
+      <section class="viewport panel" id="viewport" aria-label="Интерактивная материнская плата">
+        <div class="viewer-top"><div class="mode-switch" role="group" aria-label="Режим тренажёра"><button id="demo-mode" class="active" aria-pressed="true"><svg><use href="#i-box"/></svg>3D-тренировка</button><button id="ar-mode" aria-pressed="false"><svg><use href="#i-scan"/></svg>AR-режим</button></div><button class="icon-button" id="marker-button" title="Открыть карточку для AR" aria-label="Карточка для AR"><svg><use href="#i-scan"/></svg></button></div>
+        <div class="viewer-stage" id="scene-host"><div class="loading-message" id="loading-message">Загружаем лабораторию…</div></div>
+        <div class="board-meta"><span class="live-label" id="tracking-status"><span></span>3D-МОДЕЛЬ</span><strong>Материнская плата</strong><span id="board-subtitle">Учебная модель · вид сверху</span></div>
+        <div class="viewer-controls" id="viewer-controls"><button class="icon-button" id="rotate-button" title="Повернуть плату" aria-label="Повернуть плату"><svg><use href="#i-reset"/></svg></button><span></span><button class="icon-button" id="zoom-out" title="Уменьшить" aria-label="Уменьшить">−</button><button class="icon-button" id="zoom-in" title="Увеличить" aria-label="Увеличить">+</button><button class="icon-button" id="view-reset" title="Исходный вид" aria-label="Исходный вид"><svg><use href="#i-expand"/></svg></button></div>
+        <div class="scan-message" id="scan-message" hidden><svg><use href="#i-scan"/></svg><strong>Наведи камеру на карточку</strong><span>Держи её целиком в кадре при хорошем свете</span><button id="scan-marker-link">Показать карточку</button></div>
+        <div class="viewer-bottom"><span class="viewer-hint" id="viewer-hint"><span class="mouse-icon"></span>Нажми на выделенный разъём</span><span class="scale-label">ИНТЕРАКТИВНАЯ 3D-СЦЕНА</span></div>
+        <div class="render-error" id="render-error" hidden><strong>Не удалось открыть 3D-сцену</strong><p>Нужен браузер с поддержкой WebGL. Попробуй Chrome или Safari с включённым аппаратным ускорением.</p><button id="reload-button">Повторить</button></div>
+      </section>
+      <aside class="guide panel" aria-label="Задание и прогресс">
+        <div class="panel-heading"><h2>Твоя сборка</h2><span class="small-tag green">ПРАКТИКА</span></div>
+        <div class="progress-summary"><strong id="progress-number">0<span> / 3</span></strong><span>компонентов<br>установлено</span></div>
+        <div class="progress-track" role="progressbar" aria-label="Установлено компонентов" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span id="progress-fill"></span></div>
+        <div class="checklist"><div data-check="cpu"><span class="check-circle"></span>Процессор<span>CPU</span></div><div data-check="ram"><span class="check-circle"></span>Оперативная память<span>RAM</span></div><div data-check="ssd"><span class="check-circle"></span>Накопитель<span>SSD</span></div></div>
+        <div class="task-card"><span class="eyebrow" id="task-step">ТЕКУЩАЯ ЗАДАЧА</span><div class="task-icon"><svg id="task-svg"><use href="#i-chip"/></svg></div><h3 id="task-title">Установи процессор</h3><p id="task-description">Найди квадратный сокет в верхней части платы и нажми на него.</p><button class="hint-button" id="hint-button"><svg><use href="#i-eye"/></svg>Показать подсказку</button></div>
+        <div class="feedback" id="feedback" role="status" aria-live="polite"><svg><use href="#i-info"/></svg><p>Процессор выбран. Найди подходящий разъём на плате.</p></div>
+      </aside>
+    </div>
+    <section class="how-strip" aria-label="Порядок работы"><div><span class="step-symbol"><svg><use href="#i-box"/></svg></span><p><strong>Выбери компонент</strong><span>Слева — детали твоего компьютера</span></p></div><span class="step-divider"></span><div><span class="step-symbol"><svg><use href="#i-scan"/></svg></span><p><strong>Найди его место</strong><span>Нажми на подходящий разъём</span></p></div><span class="step-divider"></span><div><span class="step-symbol"><svg><use href="#i-check"/></svg></span><p><strong>Собери все три</strong><span>Каждая деталь — новое знание</span></p></div></section>
+    <div class="accessible-sockets"><details><summary>Управление разъёмами с клавиатуры</summary><p>Те же разъёмы, что и на 3D-плате:</p><button data-socket="cpu">Разъём CPU</button><button data-socket="ram">Разъём DDR4</button><button data-socket="ssd">Разъём M.2</button></details></div>
+  </main>
+  <footer><span>PC / LAB <span class="footer-dot">·</span> Учись через практику</span><span>A-Frame + MindAR <span class="footer-dot">/</span> AR-тренажёр сборки компьютера</span></footer>
+  <dialog id="help-dialog" class="modal"><button class="modal-close" data-close aria-label="Закрыть">×</button><p class="eyebrow">ДОБРО ПОЖАЛОВАТЬ В PC / LAB</p><h2>От детали — к целому.</h2><p>Выбери процессор, память или SSD слева. Затем нажми на подходящую полупрозрачную область на плате. Если ошибёшься, тренажёр подскажет, что искать.</p><ol><li><strong>CPU</strong> — квадратный сокет в верхней части платы.</li><li><strong>RAM</strong> — длинный вертикальный слот справа от процессора.</li><li><strong>SSD</strong> — горизонтальный разъём M.2 под процессором.</li></ol><div class="modal-note">Это упрощённая учебная модель. Тренажёр проверяет выбор разъёма, но не моделирует рычаг сокета, термопасту, кулер и безопасную работу с настоящими деталями.</div><h3>Хочешь попробовать AR?</h3><p>Открой сайт на телефоне через HTTPS, распечатай карточку и включи AR-режим. Разреши доступ к камере и наведи её на карточку.</p><button class="primary-button" id="help-marker">Открыть AR-карточку</button></dialog>
+  <dialog id="marker-dialog" class="modal marker-modal"><button class="modal-close" data-close aria-label="Закрыть">×</button><p class="eyebrow">ПЕРВЫЙ ШАГ В AR</p><h2>Точка входа в лабораторию.</h2><p>Распечатай эту карточку без обрезки или открой её на другом экране. В AR-режиме наведи на неё камеру телефона.</p><a href="./assets/marker.png" target="_blank" rel="noopener" class="marker-preview"><img src="./assets/marker.png" alt="Голубая карточка MindAR с жёлтыми очками и надписью MIND"></a><div class="modal-note">Готовый тестовый маркер MindAR. Не QR-код: камера распознаёт саму картинку. Печать шириной 10–14 см, без бликов.</div><div class="modal-actions"><a class="primary-button" href="./marker.html" target="_blank" rel="noopener">Страница для печати</a><a class="secondary-button" href="./assets/marker.png" download="pc-lab-marker.png">Скачать PNG</a></div></dialog>
+  <dialog id="success-dialog" class="modal success-modal"><button class="modal-close" data-close aria-label="Закрыть">×</button><span class="success-emblem"><svg><use href="#i-check"/></svg></span><p class="eyebrow">СБОРКА ЗАВЕРШЕНА</p><h2>Всё на своих местах.</h2><p>Процессор, оперативная память и SSD установлены. Ты знаешь, где начинается сборка компьютера.</p><div class="result-stats"><div><strong>3 / 3</strong><span>установлено</span></div><div><strong id="result-errors">0</strong><span>ошибок</span></div><div><strong id="result-time">0:00</strong><span>время сборки</span></div></div><button class="primary-button" id="try-again">Пройти ещё раз</button><button class="secondary-button" data-close>Посмотреть сборку</button></dialog>
+</body>
+</html>
