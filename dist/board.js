@@ -43,6 +43,7 @@ function heatsink(group, x, y, w, h) {
 }
 
 AFRAME.registerComponent('pc-board', {
+  schema:{assembly:{default:false}},
   init() {
     this.parts = {}; this.animations = []; this.hintUntil = 0;
     const g=new THREE.Group();this.el.setObject3D('board',g);this.group=g;
@@ -64,7 +65,7 @@ AFRAME.registerComponent('pc-board', {
     box(g,.037,.82,.04,-.69,.62,.17,'#c5c9bb',.9);box(g,.17,.035,.04,-.63,.21,.17,'#c5c9bb',.9);
     label(g,'LGA 1700',-.22,.07,.062,.68);
     // DDR4 channels with end latches and contact strips.
-    for(const x of [.70,.94,1.18]) {
+    for(const x of [.94,1.18]) {
       box(g,.115,1.55,.10,x,.62,.1,'#111b16');box(g,.027,1.40,.012,x,.62,.16,'#b09c5c',.7);
       for(const y of [-.19,1.43])box(g,.14,.10,.15,x,y,.16,'#9ea695',.5);
     }
@@ -93,9 +94,10 @@ AFRAME.registerComponent('pc-board', {
     label(g,'CPU',-.22,1.09,.21,.28,'#d0e4b4');
     this.zones={};
     for(const [id,p] of Object.entries(PARTS)) {
-      const zone=document.createElement('a-box');zone.classList.add('socket');zone.dataset.socket=id;
+      const zone=document.createElement('a-box');if(!this.data.assembly)zone.classList.add('socket');zone.dataset.socket=id;
       zone.setAttribute('position',p.position.join(' '));zone.setAttribute('width',p.size[0]);zone.setAttribute('height',p.size[1]);zone.setAttribute('depth',p.size[2]);
       zone.setAttribute('material','shader: flat; color: #bff477; opacity: 0.24; transparent: true; depthWrite: false');
+      if(this.data.assembly)zone.setAttribute('visible',false);
       zone.addEventListener('click',()=>this.el.sceneEl.emit('socket-click',{id}));
       zone.addEventListener('mouseenter',()=>zone.setAttribute('material','opacity',.52));
       zone.addEventListener('mouseleave',()=>zone.setAttribute('material','opacity',.24));
@@ -122,7 +124,7 @@ AFRAME.registerComponent('pc-board', {
     this.group.add(g);this.parts[id]=g;
     if(animate && !matchMedia('(prefers-reduced-motion: reduce)').matches){g.position.z=.9;this.animations.push({g,start:performance.now()});}
     this.zones[id].setAttribute('visible',false);this.zones[id].classList.remove('socket');
-    this.el.sceneEl.components.raycaster?.refreshObjects();
+    if(this.el.sceneEl.components.raycaster?.initialized)this.el.sceneEl.components.raycaster.refreshObjects();
   },
   showHint(id) { this.hintId=id;this.hintUntil=performance.now()+6500; },
   resetParts() {
@@ -132,8 +134,8 @@ AFRAME.registerComponent('pc-board', {
       this.group.remove(g);
     }
     this.parts={};
-    for(const zone of Object.values(this.zones)){zone.classList.add('socket');zone.setAttribute('visible',true);zone.setAttribute('material','opacity',.24);}
-    this.el.sceneEl.components.raycaster?.refreshObjects();
+    for(const zone of Object.values(this.zones)){if(!this.data.assembly)zone.classList.add('socket');zone.setAttribute('visible',!this.data.assembly);zone.setAttribute('material','opacity',.24);}
+    if(this.el.sceneEl.components.raycaster?.initialized)this.el.sceneEl.components.raycaster.refreshObjects();
   },
   tick() {
     const now=performance.now();
