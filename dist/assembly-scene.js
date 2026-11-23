@@ -1,9 +1,10 @@
 import './board.js';
 import {MODELS} from './assembly-data.js';
+import {hardwareMaterial,bevelGeometry,hardwareFan,smallPart,decorateCase,decorateComponent,installStudio,disposeHardware,hbox,hlabel} from './hardware.js';
 const T=AFRAME.THREE;
 const mats=new Map();
-function mat(color,metal=.3,rough=.6){const key=color+metal+rough;if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color,metalness:metal,roughness:rough}));return mats.get(key);}
-function box(g,w,h,d,x,y,z,color,metal=.3){const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat(color,metal));m.position.set(x,y,z);g.add(m);return m;}
+function mat(color,metal=.3,rough=.6){return hardwareMaterial(color,metal,rough);}
+function box(g,w,h,d,x,y,z,color,metal=.3){const m=new T.Mesh(bevelGeometry(w,h,d),mat(color,metal));m.position.set(x,y,z);g.add(m);return m;}
 function cyl(g,r,h,x,y,z,color){const m=new T.Mesh(new T.CylinderGeometry(r,r,h,24),mat(color,.6));m.rotation.x=Math.PI/2;m.position.set(x,y,z);g.add(m);return m;}
 function group(parent){const g=new T.Group();parent.add(g);return g;}
 function text(g,str,x,y,z,w=.8,color='#c4d8b5'){
@@ -13,18 +14,12 @@ function text(g,str,x,y,z,w=.8,color='#c4d8b5'){
 }
 function wire(g,points,color='#819363',radius=.025){const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));const m=new T.Mesh(new T.TubeGeometry(curve,20,radius,6,false),mat(color,.2));g.add(m);return m;}
 function fan(parent,x,y,z,r=.44){
-  const g=group(parent);g.position.set(x,y,z);box(g,r*2.25,r*2.25,.12,0,0,0,'#202927');
-  cyl(g,r,.1,0,0,.08,'#3c4840');cyl(g,r*.84,.11,0,0,.09,'#111b18');
-  const rotor=group(g);rotor.position.z=.17;
-  for(let i=0;i<7;i++){const blade=box(rotor,r*.33,r*.7,.025,0,r*.44,0,'#7e8b72');const pivot=new T.Group();rotor.remove(blade);pivot.add(blade);pivot.rotation.z=i*Math.PI*2/7;rotor.add(pivot);blade.rotation.z=.35;}
-  cyl(rotor,r*.22,.045,0,0,.025,'#c6d0b7');
-  const ring=new T.Mesh(new T.TorusGeometry(r*.94,.018,5,40),mat('#9aba70',.5));ring.position.z=.15;g.add(ring);
-  return{g,rotor};
+  return hardwareFan(parent,x,y,z,r);
 }
 function fastener(parent,p,color='#c1c8b6'){
   const g=group(parent);g.position.set(...p);cyl(g,.065,.045,0,0,0,color);box(g,.075,.014,.008,0,0,.028,'#263025');box(g,.014,.075,.008,0,0,.029,'#263025');return g;
 }
-function release(g){g?.traverse(o=>{o.geometry?.dispose();if(o.material?.map){o.material.map.dispose();o.material.dispose();}});}
+function release(g){disposeHardware(g);}
 
 AFRAME.registerComponent('assembly-view',{
   schema:{model:{default:'tower'}},
@@ -32,9 +27,12 @@ AFRAME.registerComponent('assembly-view',{
     this.model=MODELS[this.data.model];this.groups={};this.rotors=[];this.fasteners=new Map();this.hotspots=[];this.lastDone=new Set();this.animations=[];this.cutaway=true;this.driverAngle=0;
     this.root=new T.Group();this.el.setObject3D('unit',this.root);
     if(this.model.form==='laptop')this.buildLaptop();else this.buildDesktop();
+    decorateCase(this.root,{compact:this.model.form==='compact',laptop:this.model.form==='laptop'});
+    for(const [id,g] of Object.entries(this.groups))decorateComponent(id,g,{laptop:this.model.form==='laptop'});
     this.buildDriver();
     this.el.sceneEl.emit('assembly-ready',{view:this});
   },
+  studio(){this.studioEnvironment=installStudio(this.el.sceneEl);},
   part(id){const g=group(this.root);this.groups[id]=g;g.visible=false;return g;},
   buildDesktop(){
     const compact=this.model.form==='compact',h=compact?4.65:5,edge=compact?'#bec6ba':'#4b574c',front=compact?'#c8cdc2':'#27322c';
@@ -47,7 +45,6 @@ AFRAME.registerComponent('assembly-view',{
     for(let i=0;i<14;i++)box(shell,.22,.025,.13,-1.7,-.9+i*.13,-.05,edge,.7);
     for(const x of [-1.45,1.45])box(shell,.4,.22,.9,x,-h/2-.13,-.1,'#111a15');
     for(const x of [-1.44,.54])for(const y of [-.66,.54,1.74])cyl(shell,.045,.1,x,y,-.58,'#b19b65');
-    text(shell,compact?'CORE / mATX':'FORGE / ATX',.15,-2.17,.07,1.6,'#a3b197');
     const board=document.createElement('a-entity');board.setAttribute('pc-board','assembly: true');board.setAttribute('position','-.45 .55 -.25');board.setAttribute('scale','.75 .75 .75');
     board.addEventListener('componentinitialized',e=>{if(e.detail.name==='pc-board'&&this.training)this.sync(this.training);});this.el.append(board);this.board=board;
     const lever=this.part('lever');box(lever,.035,.53,.035,-.99,1.01,-.24,'#d0d3bf',.9);
@@ -107,6 +104,47 @@ AFRAME.registerComponent('assembly-view',{
     this.driver=group(this.root);this.driver.visible=false;
     cyl(this.driver,.025,.62,0,0,.38,'#c7cfbc');cyl(this.driver,.085,.30,0,0,.83,'#bce980');
     for(let i=0;i<6;i++){const m=box(this.driver,.025,.025,.25,Math.cos(i*Math.PI/3)*.077,Math.sin(i*Math.PI/3)*.077,.84,'#334832');}
+  },
+  pointerToLocal(clientX,clientY,z=0){
+    const scene=this.el.sceneEl,canvas=scene.canvas;if(!canvas||!scene.camera)return null;
+    const r=canvas.getBoundingClientRect();if(clientX<r.left||clientX>r.right||clientY<r.top||clientY>r.bottom)return null;
+    scene.object3D.updateMatrixWorld(true);scene.camera.updateMatrixWorld(true);
+    const ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((clientX-r.left)/r.width*2-1,-(clientY-r.top)/r.height*2+1),scene.camera);
+    const inverse=new T.Matrix4().copy(this.el.object3D.matrixWorld).invert();const localRay=ray.ray.clone().applyMatrix4(inverse);
+    const p=localRay.intersectPlane(new T.Plane(new T.Vector3(0,0,1),-z),new T.Vector3());return p?[p.x,p.y,p.z]:null;
+  },
+  beginPreview(itemId,step,rotation=0){
+    this.endPreview();let raw,owned=false;
+    if(this.model.form!=='laptop'&&['cpu','ram','ssd'].includes(itemId)){raw=smallPart(itemId);raw.scale.setScalar(.75);owned=true;}
+    else if(itemId==='board'&&this.board)raw=this.board.object3D.clone(true);
+    else if(step?.kind==='connect'){
+      raw=new T.Group();owned=true;const width=itemId==='atx'?.38:itemId==='ac'?.23:.22;
+      hbox(raw,width,.16,.13,0,0,0,'#202832',.2);
+      for(let i=0;i<(itemId==='atx'?6:3);i++)hbox(raw,.025,.035,.02,-width*.38+i*width*.76/(itemId==='atx'?5:2),.07,.08,'#c0a568',.7);
+      wire(raw,[[0,-.06,0],[.03,-.26,-.02],[.24,-.40,-.04]],'#303943',.025);
+      hlabel(raw,itemId==='atx'?'24 PIN':itemId==='eps'?'EPS':itemId==='pcie'?'PCIe':'CABLE',0,0,.073,width*.85,'#b6bec7');
+    }else{
+      const source=this.model.steps.find(s=>s.item===itemId&&this.groups[s.id]);raw=source?this.groups[source.id].clone(true):null;
+    }
+    if(!raw)return false;
+    raw.visible=true;raw.updateMatrixWorld(true);const center=new T.Box3().setFromObject(raw).getCenter(new T.Vector3());raw.position.sub(center);
+    const object=new T.Group();object.add(raw);const records=[],clones=new Map();
+    raw.traverse(o=>{if(!o.material)return;const originals=Array.isArray(o.material)?o.material:[o.material];const replacements=originals.map(m=>{
+      if(!clones.has(m)){const copy=m.clone();copy.transparent=true;copy.opacity=Math.min(m.opacity,.94);copy.depthTest=false;copy.depthWrite=false;clones.set(m,copy);records.push({original:m,copy});}return clones.get(m);
+    });o.material=Array.isArray(o.material)?replacements:replacements[0];o.renderOrder=20;});
+    this.root.add(object);this.preview={object,raw,owned,records};object.rotation.z=-rotation*Math.PI/180;return true;
+  },
+  movePreview(point,assessment,rotation=0){
+    if(!this.preview)return;this.preview.object.visible=!!point;if(!point)return;
+    const p=assessment?.aligned&&assessment.ready!==false?assessment.snap:point;
+    this.preview.object.position.set(p[0],p[1],p[2]+.13);this.preview.object.rotation.z=-rotation*Math.PI/180;
+    for(const el of this.hotspots){const matched=assessment?.target?.id===el.dataset.target;el.setAttribute('material','color',matched&&assessment.aligned&&assessment.ready!==false?'#80edbe':'#c5d5b9');el.setAttribute('material','opacity',matched&&assessment.aligned&&assessment.ready!==false?.32:.09);}
+  },
+  endPreview(){
+    const p=this.preview;if(!p)return;
+    this.root.remove(p.object);if(p.owned)p.raw.traverse(o=>o.geometry?.dispose());
+    for(const {original,copy} of p.records){copy.dispose();if(p.owned&&!original.userData?.shared){original.map?.dispose();original.dispose();}}
+    this.preview=null;
   },
   sync(training,animateId=null){
     this.training=training;const done=training.completed,s=training.step;
@@ -174,5 +212,5 @@ AFRAME.registerComponent('assembly-view',{
     this.animations=this.animations.filter(a=>{const t=Math.min(1,(performance.now()-a.start)/600);a.g.position.z=.65*Math.pow(1-t,3);return t<1;});
     if(this.hintUntil&&performance.now()<this.hintUntil)for(const el of this.hotspots)el.setAttribute('material','opacity',.25+Math.sin(time/130)*.18);
   },
-  remove(){release(this.root);for(const el of this.hotspots)el.remove();this.el.removeObject3D('unit');}
+  remove(){this.endPreview();this.studioEnvironment?.dispose();release(this.root);for(const el of this.hotspots)el.remove();this.el.removeObject3D('unit');}
 });

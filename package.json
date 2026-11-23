@@ -1,12 +1,12 @@
 {
   "name": "pc-ar-lab",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "AR-тренажёр сборки компьютера на A-Frame и MindAR",
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test tests/*.test.js",
-    "check": "node --check dist/app.js && node --check dist/board.js && node --check dist/core.js && node --check dist/assembly-data.js && node --check dist/assembly-engine.js && node --check dist/assembly-scene.js && node --check dist/ar-session.js"
+    "check": "node --check dist/app.js && node --check dist/board.js && node --check dist/core.js && node --check dist/assembly-data.js && node --check dist/assembly-engine.js && node --check dist/assembly-scene.js && node --check dist/ar-session.js && node --check dist/hardware.js && node --check dist/placement.js && node --check dist/part-dragging.js"
   }
 }

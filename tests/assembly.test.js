@@ -4,7 +4,8 @@ import {MODELS,ITEMS,TOOLS} from '../dist/assembly-data.js';
 import {createAssembly} from '../dist/assembly-engine.js';
 
 function prepare(a){const s=a.step;if(s.item)a.select(s.item);a.setTool(s.tool);}
-function finishStep(a){const s=a.step;prepare(a);if(s.kind==='screw'){while(a.step?.id===s.id){assert.equal(a.use(a.expectedScrew).type,'screw-ready');const r=a.turn(s.degrees);assert.ok(['screw-complete','step-complete'].includes(r.type));}}else for(const t of s.targets)a.use(t.id);}
+function perform(a,id){const s=a.step;return s.kind==='place'||s.kind==='connect'?a.drop(s.targets.find(t=>t.id===id).position):a.use(id);}
+function finishStep(a){const s=a.step;prepare(a);if(s.kind==='screw'){while(a.step?.id===s.id){assert.equal(a.use(a.expectedScrew).type,'screw-ready');const r=a.turn(s.degrees);assert.ok(['screw-complete','step-complete'].includes(r.type));}}else for(const t of s.targets)perform(a,t.id);}
 function reach(a,id){while(a.step&&a.step.id!==id)finishStep(a);assert.equal(a.step?.id,id);}
 
 for(const [id,m] of Object.entries(MODELS)){
@@ -19,7 +20,7 @@ for(const [id,m] of Object.entries(MODELS)){
   });
 }
 test('future component, missing selection and wrong tool cannot place motherboard',()=>{
-  const a=createAssembly();assert.equal(a.use('board').type,'wrong-item');a.select('gpu');assert.equal(a.use('board').type,'wrong-item');a.select('board');a.setTool('ph2');assert.equal(a.use('board').type,'wrong-tool');assert.equal(a.index,0);assert.equal(a.errors,3);a.setTool('hand');assert.equal(a.use('board').type,'step-complete');
+  const a=createAssembly();assert.equal(a.use('board').type,'wrong-item');a.select('gpu');assert.equal(a.use('board').type,'wrong-item');a.select('board');a.setTool('ph2');assert.equal(a.use('board').type,'wrong-tool');assert.equal(a.index,0);assert.equal(a.errors,3);a.setTool('hand');assert.equal(perform(a,'board').type,'step-complete');
 });
 test('a screw needs full rotation; wrong target, reverse, NaN and over-rotation cannot skip screws',()=>{
   const a=createAssembly();finishStep(a);prepare(a);assert.equal(a.turn(360).type,'no-screw');assert.equal(a.use('mb2').type,'screw-order');a.use('mb1');assert.equal(a.turn(-90).type,'no-turn');assert.equal(a.turn(NaN).type,'no-turn');a.turn(90);assert.equal(a.screwProgress,90);assert.equal(a.index,1);assert.equal(a.turn(5000).type,'screw-complete');assert.equal(a.fastenersDone,1);assert.equal(a.totalTurns,1);assert.equal(a.turn(360).type,'no-screw');assert.equal(a.fastenersDone,1);
@@ -31,13 +32,17 @@ test('cooler follows two crosswise passes, never advances after only one pass',(
   assert.equal(a.step.id,'fan-cable');
 });
 test('processor orientation is checked before placement',()=>{
-  const a=createAssembly();reach(a,'cpu');prepare(a);a.rotatePart();assert.equal(a.use('cpu').type,'orientation');for(let i=0;i<3;i++)a.rotatePart();assert.equal(a.use('cpu').type,'step-complete');
+  const a=createAssembly();reach(a,'cpu');prepare(a);a.rotatePart();assert.equal(perform(a,'cpu').type,'orientation');for(let i=0;i<3;i++)a.rotatePart();assert.equal(perform(a,'cpu').type,'step-complete');
 });
 test('EPS and PCIe cable selection is distinct',()=>{
-  const a=createAssembly();reach(a,'eps');a.select('pcie');assert.equal(a.use('eps').type,'wrong-item');assert.equal(a.step.id,'eps');a.select('eps');assert.equal(a.use('eps').type,'step-complete');
+  const a=createAssembly();reach(a,'eps');a.select('pcie');assert.equal(perform(a,'eps').type,'wrong-item');assert.equal(a.step.id,'eps');a.select('eps');assert.equal(perform(a,'eps').type,'step-complete');
 });
 test('notebook has soldered CPU and connects battery only after internal ribbons',()=>{
   const steps=MODELS.laptop.steps;assert.equal(steps.some(s=>s.item==='cpu'),false);const battery=steps.findIndex(s=>s.id==='battery-cable');for(const id of ['display','keyboard','touchpad','speakers','antennas','battery-screws'])assert.ok(steps.findIndex(s=>s.id===id)<battery);assert.ok(steps.findIndex(s=>s.id==='ac')>battery);
+});
+test('each antenna needs its own dragged connection, repeating MAIN does not complete AUX',()=>{
+  const a=createAssembly('laptop');reach(a,'antennas');prepare(a);const [main,aux]=a.step.targets;
+  assert.equal(a.drop(main.position).type,'target-complete');assert.equal(a.selected,'antenna');assert.equal(a.drop(main.position).type,'duplicate');assert.equal(a.step.id,'antennas');assert.equal(a.drop(aux.position).type,'step-complete');assert.equal(a.selected,null);
 });
 test('partial screw progress survives tool changes; reset clears every model operation and timer',()=>{
   let now=1000;const a=createAssembly('laptop',()=>now);finishStep(a);prepare(a);a.use(a.expectedScrew);a.turn(90);a.setTool('hand');assert.equal(a.activeScrew,null);a.setTool('ph0');a.use(a.expectedScrew);assert.equal(a.screwProgress,90);const exposed=a.completed;exposed.add('boot');assert.equal(a.complete,false);now=10000;a.reset();assert.equal(a.elapsed,0);assert.equal(a.index,0);assert.equal(a.completed.size,0);assert.equal(a.totalTurns,0);assert.equal(a.errors,0);assert.equal(a.tool,'hand');

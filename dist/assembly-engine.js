@@ -1,4 +1,5 @@
 import {MODELS,ITEMS,TOOLS} from './assembly-data.js';
+import {isDragStep,assessPlacement,placementHint} from './placement.js';
 
 export function createAssembly(modelId='tower',now=()=>Date.now()){
   if(!Object.hasOwn(MODELS,modelId))throw new Error('Unknown model');
@@ -20,6 +21,11 @@ export function createAssembly(modelId='tower',now=()=>Date.now()){
     if(s.orientation&&rotation!==0)return fail('orientation','Ключи не совпадают. Поверни процессор: треугольник должен быть снизу слева.');
     return null;
   }
+  function completeTarget(targetId){
+    const s=current();
+    if(doneTargets.has(targetId))return{type:'duplicate',message:'Эта точка уже подключена.'};
+    doneTargets.add(targetId);if(doneTargets.size===s.targets.length){selected=null;return advance();}return{type:'target-complete',target:targetId};
+  }
   return {
     model,
     get step(){return current();},get index(){return index;},get complete(){return index===model.steps.length;},
@@ -37,12 +43,21 @@ export function createAssembly(modelId='tower',now=()=>Date.now()){
     use(targetId){
       const error=preflight(targetId);if(error)return error;
       const s=current();
+      if(isDragStep(s))return{type:'drag-required',message:'Возьми деталь на столе и перетащи её в посадочное место. Нажатие само по себе её не устанавливает.'};
       if(s.kind==='screw'){
         if(targetId!==queue()[queueIndex])return fail('screw-order',`Сейчас следующий: ${s.targets.find(t=>t.id===queue()[queueIndex]).label}. ${s.order?'Соблюдай порядок крепления.':'Закрепляй отмеченные точки по очереди.'}`);
         active=targetId;return{type:'screw-ready',target:targetId};
       }
-      if(doneTargets.has(targetId))return{type:'duplicate',message:'Эта точка уже подключена.'};
-      doneTargets.add(targetId);return doneTargets.size===s.targets.length?advance():{type:'target-complete',target:targetId};
+      return completeTarget(targetId);
+    },
+    drop(point){
+      const s=current();if(!s)return{type:'finished',message:'Сборка уже завершена.'};
+      if(!isDragStep(s))return{type:'wrong-operation',message:'На этом этапе работай с креплением или инструментом.'};
+      const assessment=assessPlacement(s,point,rotation);
+      if(!assessment.target)return fail('invalid-position','Перенеси деталь внутрь области сборки.');
+      const error=preflight(assessment.target.id);if(error)return error;
+      if(!assessment.aligned)return fail(assessment.reason==='orientation'?'orientation':'misaligned',placementHint(assessment));
+      return completeTarget(assessment.target.id);
     },
     turn(degrees){
       if(!Number.isFinite(degrees)||degrees<=0)return{type:'no-turn',message:'Вращай по часовой стрелке.'};

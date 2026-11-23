@@ -2,10 +2,13 @@ import {MODELS,ITEMS,TOOLS} from './assembly-data.js';
 import {createAssembly} from './assembly-engine.js';
 import {loadAR,startAR,stopScene} from './ar-session.js';
 import './assembly-scene.js';
+import {isDragStep} from './placement.js';
+import {createPartDragging} from './part-dragging.js';
 
 const $=s=>document.querySelector(s),host=$('#scene-host');
 const sessions=new Map();let modelId='tower',training=createAssembly(modelId);sessions.set(modelId,training);
 let category='parts',mode='demo',scene=null,unit=null,view=null,tracked=false,generation=0,zoom=9.7,yaw=-24,cutaway=true,dialRotation=0,holdStart=null,holdFrame=null;
+let partDragging=null;
 const svg=id=>`<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
 const completedItem=id=>{const steps=training.model.steps.filter(s=>s.item===id);return steps.length>0&&steps.every(s=>training.completed.has(s.id));};
 function feedback(message,type=''){const el=$('#feedback');el.className=`feedback ${type}`;el.querySelector('p').textContent=message;el.querySelector('use').setAttribute('href',type==='success'?'#i-check':'#i-info');}
@@ -14,9 +17,9 @@ function renderInventory(){
   $('#inventory-count').textContent=String(ids.length).padStart(2,'0');
   $('#parts-tab').classList.toggle('active',category==='parts');$('#parts-tab').setAttribute('aria-pressed',String(category==='parts'));
   $('#cables-tab').classList.toggle('active',category==='cables');$('#cables-tab').setAttribute('aria-pressed',String(category==='cables'));
-  $('#inventory-list').innerHTML=ids.map(id=>{const p=ITEMS[id],done=completedItem(id),selected=training.selected===id;return`<button class="item-card ${selected?'selected':''} ${done?'completed':''}" data-item="${id}" aria-pressed="${selected}"><span class="item-icon">${svg(p.icon)}</span><span class="item-copy"><strong>${p.name}</strong><small>${p.spec}</small><span class="item-status ${done?'done':''}">${selected?'В руках':done?'Установлено':'На столе'}</span></span></button>`;}).join('');
+  $('#inventory-list').innerHTML=ids.map(id=>{const p=ITEMS[id],done=completedItem(id),selected=training.selected===id;return`<button class="item-card ${selected?'selected':''} ${done?'completed':''}" data-item="${id}" aria-pressed="${selected}" ${done?'disabled':''}><span class="item-icon">${svg(p.icon)}</span><span class="item-copy"><strong>${p.name}</strong><small>${p.spec}</small><span class="item-status ${done?'done':''}">${selected?'В руках':done?'Установлено':'На столе'}</span></span><span class="item-drag-grip" data-grip aria-hidden="true">⠿</span></button>`;}).join('');
   $('#selected-label').textContent=training.tool==='hand'?(training.selected?ITEMS[training.selected].name:'Руки свободны'):TOOLS[training.tool].name;
-  $('#rotate-part').hidden=training.selected!=='cpu'||training.tool!=='hand';
+  $('#rotate-part').hidden=!training.selected||training.tool!=='hand'||training.step?.kind!=='place';
   $('#rotate-part span').textContent=`Повернуть 90° · ${training.rotation}°`;
 }
 function renderTools(){
@@ -28,19 +31,20 @@ function renderTask(){
   $('#progress-percent').textContent=`${pct}%`;$('#progress-text').textContent=`${training.index} из ${n} этапов`;
   $('#progress-fill').style.width=pct+'%';$('.progress-track').setAttribute('aria-valuenow',pct);
   $('#task-chapter').textContent=s?s.chapter.toUpperCase():'СБОРКА ЗАВЕРШЕНА';$('#task-title').textContent=s?s.title:'Всё на своих местах.';
-  $('#task-description').textContent=s?s.description:'Компьютер прошёл учебный POST. Можно рассмотреть результат или выбрать другую конфигурацию.';
+  $('#task-description').textContent=s?(isDragStep(s)?s.description.replace('и нажми на первый слот','и перенеси модуль в первый слот')+' Зажми деталь, совмести её с посадочным местом и отпусти.':s.description):'Компьютер прошёл учебный POST. Можно рассмотреть результат или выбрать другую конфигурацию.';
   $('#required-tool-name').textContent=s?TOOLS[s.tool].name:'Проверка пройдена';$('#required-icon use').setAttribute('href',s?'#i-'+TOOLS[s.tool].icon:'#i-check');
   const prepared=s&&training.tool===s.tool&&(!s.item||training.selected===s.item);
   $('#prepare-button').hidden=!s;$('#prepare-button').disabled=!!prepared;
-  $('#prepare-button').textContent=!s?'Готово':prepared?'Выбрано — нажми на модель':s.item?'Взять: '+ITEMS[s.item].name:'Взять: '+TOOLS[s.tool].name;
+  $('#prepare-button').textContent=!s?'Готово':prepared?(isDragStep(s)?'Деталь готова к переносу':'Инструмент готов'):s.item?'Взять: '+ITEMS[s.item].name:'Взять: '+TOOLS[s.tool].name;
   $('#mobile-step').textContent=training.complete?'ГОТОВО':`ЭТАП ${training.index+1} / ${n} · ${TOOLS[s.tool].name}`;
   $('#mobile-task-title').textContent=s?s.title:'Учебный POST пройден';
   $('#mobile-prepare').disabled=!!prepared||!s;$('#mobile-prepare').textContent=prepared?'Выбрано':'Взять';
   $('#hint-button').hidden=!s;
   const isScrew=s?.kind==='screw';$('#fastener-info').hidden=!isScrew;
   if(isScrew){$('#pass-label').textContent=`Проход ${training.pass} из ${s.passes}`;$('#screw-counter').textContent=`${training.fastenersDone} / ${training.fastenersTotal}`;$('#screw-pips').innerHTML=Array.from({length:training.fastenersTotal},(_,i)=>`<i class="${i<training.fastenersDone?'done':''}"></i>`).join('');}
-  $('#targets-title').textContent=isScrew?'Точки крепления':'Точки на модели';
-  $('#target-buttons').innerHTML=s?s.targets.map(t=>`<button data-target="${t.id}" class="${(!isScrew||t.id===training.expectedScrew)?'expected':''}" ${training.doneTargets.has(t.id)?'disabled':''}>${training.doneTargets.has(t.id)?'✓ ':''}${t.label}</button>`).join(''):'';
+  $('#targets-title').textContent=isScrew?'Точки крепления':isDragStep(s)?'Совмести деталь с разъёмом':'Точки на модели';
+  $('#target-buttons').innerHTML=s?s.targets.map(t=>`<button data-target="${t.id}" class="${(!isScrew||t.id===training.expectedScrew)?'expected':''}" ${training.doneTargets.has(t.id)||isDragStep(s)?'disabled':''}>${training.doneTargets.has(t.id)?'✓ ':''}${t.label}</button>`).join(''):'';
+  $('.target-controls small').textContent=isDragStep(s)?'Установка происходит при отпускании детали. Клавиатура: Enter на плашке детали, затем стрелки, R и Enter.':'Можно нажать здесь или прямо на 3D-модели.';
   $('#route-total').textContent=n;
   $('#step-list').innerHTML=training.model.steps.map((step,i)=>`<li class="${training.completed.has(step.id)?'done':i===training.index?'current':''}">${step.title}${training.completed.has(step.id)?' ✓':''}</li>`).join('');
   $('#scene-label').textContent=training.complete?'POST пройден. Компьютер собран.':isScrew?`Выбери винт · ${TOOLS[s.tool].name} · проход ${training.pass}`:s.title;
@@ -56,6 +60,8 @@ function renderDial(){
 }
 function renderUI(){
   renderInventory();renderTools();renderTask();renderDial();
+  const source=$('#drag-source'),available=isDragStep(training.step)&&training.selected&&training.tool==='hand';source.hidden=!available;
+  if(available){const p=ITEMS[training.selected];$('#drag-part-icon').innerHTML=svg(p.icon);$('#drag-part-name').textContent=p.name;source.setAttribute('aria-label',`Перенести ${p.name}. Enter — взять, стрелки — переместить, R — повернуть, Enter — отпустить.`);}
   $('#header-model-name').textContent=training.model.name;$('#viewer-model-name').textContent=training.model.name;$('#viewer-model-tag').textContent=training.model.tag;
   $('#header-model-icon use').setAttribute('href',training.model.form==='laptop'?'#i-laptop':'#i-case');
 }
@@ -74,7 +80,7 @@ function applyResult(result){
   if(result.type==='screw-ready'){dialRotation=training.screwProgress;sync();feedback('Вращай рукоятку по часовой стрелке или удерживай кнопку.');return;}
   if(result.type==='screw-complete'){stopHold();sync();feedback(`Винт закреплён. Следующий: ${training.step.targets.find(t=>t.id===training.expectedScrew).label.toLowerCase()}.`,'success');return;}
   if(result.type==='target-complete'){sync();feedback('Подключено. Подключи оставшуюся точку.','success');return;}
-  if(result.message)feedback(result.message,['wrong-tool','wrong-item','wrong-target','orientation','screw-order'].includes(result.type)?'error':'');
+  if(result.message)feedback(result.message,['wrong-tool','wrong-item','wrong-target','orientation','screw-order','misaligned','invalid-position'].includes(result.type)?'error':'');
 }
 function useTarget(id){if(mode==='ar'&&!tracked){feedback('Наведи камеру на карточку, чтобы увидеть место установки.');return;}applyResult(training.use(id));}
 function turn(degrees){
@@ -86,7 +92,7 @@ function turn(degrees){
   }
   if(result.type!=='turn')applyResult(result);
 }
-function prepare(){const s=training.step;if(!s)return;if(s.item){training.select(s.item);category=ITEMS[s.item].category;}training.setTool(s.tool);sync();feedback(s.kind==='screw'?'Отвёртка готова. Выбери отмеченный винт.':'Готово. Теперь нажми на отмеченное место модели.');}
+function prepare(){const s=training.step;if(!s)return;partDragging?.cancel();if(s.item){training.select(s.item);category=ITEMS[s.item].category;}training.setTool(s.tool);sync();feedback(s.kind==='screw'?'Отвёртка готова. Выбери отмеченный винт.':isDragStep(s)?'Зажми деталь на столе и перетащи её в корпус. Зелёная подсветка означает, что её можно отпустить.':'Готово. Теперь нажми на отмеченное место модели.');}
 function stopHold(){holdStart=null;if(holdFrame!==null)cancelAnimationFrame(holdFrame);holdFrame=null;}
 function startHold(){if(!training.activeScrew)return;stopHold();holdStart=performance.now();let last=holdStart;const frame=time=>{if(holdStart===null)return;const dt=Math.min(50,time-last);last=time;turn(dt*.36);if(holdStart!==null)holdFrame=requestAnimationFrame(frame);};holdFrame=requestAnimationFrame(frame);}
 $('#hold-turn').addEventListener('pointerdown',e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);startHold();});
@@ -101,28 +107,28 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])dial.addEv
 dial.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();turn(90);}});
 $('#close-driver').addEventListener('click',()=>{stopHold();training.cancelScrew();sync();});
 $('#inventory-list').addEventListener('click',e=>{const button=e.target.closest('[data-item]');if(!button)return;stopHold();training.select(button.dataset.item);sync();feedback(`В руках: ${ITEMS[training.selected].name}.`);});
-$('#tools').addEventListener('click',e=>{const button=e.target.closest('[data-tool]');if(!button)return;stopHold();training.setTool(button.dataset.tool);sync();feedback(`Инструмент: ${TOOLS[training.tool].name}.`);});
+$('#tools').addEventListener('click',e=>{const button=e.target.closest('[data-tool]');if(!button)return;partDragging?.cancel();stopHold();training.setTool(button.dataset.tool);sync();feedback(`Инструмент: ${TOOLS[training.tool].name}.`);});
 $('#target-buttons').addEventListener('click',e=>{const button=e.target.closest('[data-target]');if(button)useTarget(button.dataset.target);});
 $('#parts-tab').addEventListener('click',()=>{category='parts';renderInventory();});$('#cables-tab').addEventListener('click',()=>{category='cables';renderInventory();});
-$('#rotate-part').addEventListener('click',()=>{training.rotatePart();renderInventory();feedback(`Поворот процессора: ${training.rotation}°. Совмести треугольный ключ снизу слева.`);});
+$('#rotate-part').addEventListener('click',()=>{training.rotatePart();renderInventory();feedback(`Поворот детали: ${training.rotation}°. Совмести ключ и направление разъёма.`);});
 $('#prepare-button').addEventListener('click',prepare);
 $('#mobile-prepare').addEventListener('click',prepare);
 $('#hint-button').addEventListener('click',()=>{const s=training.step;if(!s)return;view?.hint();const t=s.targets.find(t=>t.id===training.expectedScrew)??s.targets[0];feedback(`Ищи: ${t.label}. ${s.kind==='screw'?`Инструмент ${TOOLS[s.tool].name}; ${s.degrees}° на точку в этом проходе.`:s.item?`Сначала выбери «${ITEMS[s.item].name}».`:`Выбери «${TOOLS[s.tool].name}».`}`);});
 function closeDialogs(){document.querySelectorAll('dialog[open]').forEach(d=>d.close());}
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target!==d)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();}));
-function openModels(){closeDialogs();$('#model-grid').innerHTML=Object.values(MODELS).map(m=>{const t=sessions.get(m.id);return`<button class="model-card ${m.id===modelId?'active':''}" data-model="${m.id}"><span class="model-card-art ${m.form}">${svg(m.form==='laptop'?'laptop':'case')}</span><span class="eyebrow">${m.tag}</span><strong>${m.name}</strong><p>${m.description}</p><small>${m.spec}<br>Этапы: ${m.steps.length} · ${m.time}</small><span class="model-card-action"><span>${m.id===modelId?'Текущая модель':t?.index?'Продолжить сборку':'Выбрать модель'}</span><span>${t?Math.round(t.index/m.steps.length*100):0}%</span></span></button>`;}).join('');$('#model-dialog').showModal();}
+function openModels(){partDragging?.cancel();closeDialogs();$('#model-grid').innerHTML=Object.values(MODELS).map(m=>{const t=sessions.get(m.id);return`<button class="model-card ${m.id===modelId?'active':''}" data-model="${m.id}"><span class="model-card-art ${m.form}">${svg(m.form==='laptop'?'laptop':'case')}</span><span class="eyebrow">${m.tag}</span><strong>${m.name}</strong><p>${m.description}</p><small>${m.spec}<br>Этапы: ${m.steps.length} · ${m.time}</small><span class="model-card-action"><span>${m.id===modelId?'Текущая модель':t?.index?'Продолжить сборку':'Выбрать модель'}</span><span>${t?Math.round(t.index/m.steps.length*100):0}%</span></span></button>`;}).join('');$('#model-dialog').showModal();}
 $('#model-button').addEventListener('click',openModels);$('#next-model').addEventListener('click',openModels);
 $('#model-grid').addEventListener('click',e=>{const button=e.target.closest('[data-model]');if(!button)return;const id=button.dataset.model;closeDialogs();if(id===modelId)return;stopHold();modelId=id;if(!sessions.has(id))sessions.set(id,createAssembly(id));training=sessions.get(id);category=training.step?.item?ITEMS[training.step.item].category:'parts';renderUI();buildScene(mode);feedback(`Конфигурация ${training.model.name}. ${training.model.note}`);});
-$('#reset-button').addEventListener('click',()=>{stopHold();training.reset();category='parts';closeDialogs();sync();feedback('Новая сборка. Начни с установки материнской платы.');});
+$('#reset-button').addEventListener('click',()=>{partDragging?.cancel();stopHold();training.reset();category='parts';closeDialogs();sync();feedback('Новая сборка. Возьми плату и перетащи её в корпус.');});
 $('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());
 $('#model-note-button').addEventListener('click',()=>{$('#note-title').textContent=training.model.name;$('#note-copy').textContent=training.model.note;$('#note-dialog').showModal();});
 function marker(){closeDialogs();$('#marker-dialog').showModal();}
 for(const id of ['marker-button','help-marker','scan-marker-link'])$('#'+id).addEventListener('click',marker);
 function modeUI(){document.body.classList.toggle('ar-active',mode==='ar');$('#demo-mode').classList.toggle('active',mode==='demo');$('#ar-mode').classList.toggle('active',mode==='ar');$('#demo-mode').setAttribute('aria-pressed',mode==='demo');$('#ar-mode').setAttribute('aria-pressed',mode==='ar');$('.viewer-actions').hidden=mode==='ar';$('#scan-message').hidden=mode!=='ar';$('#tracking-status').textContent=mode==='ar'?'ПОДГОТОВКА КАМЕРЫ':'ИНТЕРАКТИВНАЯ МОДЕЛЬ';}
-function cleanup(){stopHold();stopScene(scene);scene=null;unit=null;view=null;host.querySelectorAll('video').forEach(v=>{v.srcObject?.getTracks().forEach(t=>t.stop());v.remove();});}
+function cleanup(){partDragging?.cancel();stopHold();stopScene(scene);scene=null;unit=null;view=null;host.querySelectorAll('video').forEach(v=>{v.srcObject?.getTracks().forEach(t=>t.stop());v.remove();});}
 async function failCamera(message,token){if(token!==generation)return;await buildScene('demo');feedback(message,'error');}
-function defaultZoom(){return training.model.form==='laptop'?(host.clientWidth<450?10.4:8.9):(host.clientWidth<450?10.7:9.7);}
+function defaultZoom(){return training.model.form==='laptop'?(host.clientWidth<450?12.2:8.9):(host.clientWidth<450?10.7:9.7);}
 function updatePose(){if(!unit||mode!=='demo')return;unit.setAttribute('position',host.clientWidth<450?'0 -.55 0':'0 -.30 0');unit.setAttribute('rotation',`${training.model.form==='laptop'?-12:-9} ${yaw} ${training.model.form==='laptop'?-7:-5}`);scene?.querySelector('a-camera')?.setAttribute('position',`0 0 ${zoom}`);}
 async function buildScene(nextMode){
   const token=++generation;cleanup();mode=nextMode;tracked=false;modeUI();$('#render-error').hidden=true;
@@ -136,18 +142,19 @@ async function buildScene(nextMode){
   for(const attr of ['vr-mode-ui','xr-mode-ui','device-orientation-permission-ui','loading-screen'])current.setAttribute(attr,'enabled: false');
   current.setAttribute('cursor','rayOrigin: mouse; fuse: false');current.setAttribute('raycaster','objects: .assembly-hit; interval: 30');
   if(mode==='ar')current.setAttribute('mindar-image','imageTargetSrc: ./assets/marker.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; maxTrack: 1');
-  current.innerHTML=`<a-entity light="type: ambient; color: #dde9d3; intensity: 1.3"></a-entity><a-entity light="type: directional; color: #fff8e6; intensity: 1.8" position="-3 4 7"></a-entity><a-entity light="type: directional; color: #a6d7eb; intensity: .8" position="4 -1 4"></a-entity><a-camera position="${mode==='ar'?'0 0 0':`0 0 ${zoom}`}" fov="40" near=".01" far="100" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera>`;
+  current.innerHTML=`<a-entity light="type: ambient; color: #d5dce8; intensity: .55"></a-entity><a-entity light="type: directional; color: #fff6ec; intensity: 2.0" position="-3 4 7"></a-entity><a-entity light="type: directional; color: #cadcf0; intensity: .65" position="4 -1 4"></a-entity><a-camera position="${mode==='ar'?'0 0 0':`0 0 ${zoom}`}" fov="40" near=".01" far="100" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera>`;
   let parent=current;
   if(mode==='ar'){
     const anchor=document.createElement('a-entity');anchor.setAttribute('mindar-image-target','targetIndex: 0');
     anchor.addEventListener('targetFound',()=>{if(token!==generation)return;tracked=true;$('#scan-message').hidden=true;$('#tracking-status').textContent='КАРТОЧКА НАЙДЕНА';});
-    anchor.addEventListener('targetLost',()=>{if(token!==generation)return;tracked=false;stopHold();$('#scan-message').hidden=false;$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';});current.append(anchor);parent=anchor;
+    anchor.addEventListener('targetLost',()=>{if(token!==generation)return;tracked=false;partDragging?.cancel();stopHold();$('#scan-message').hidden=false;$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';});current.append(anchor);parent=anchor;
   }
   unit=document.createElement('a-entity');unit.id='assembly-model';unit.setAttribute('assembly-view',`model: ${modelId}`);if(mode==='ar')unit.setAttribute('scale','.20 .20 .20');parent.append(unit);
   current.addEventListener('assembly-ready',e=>{if(token!==generation)return;view=e.detail.view;view.setCutaway(cutaway);view.sync(training);updatePose();});
   current.addEventListener('assembly-use',e=>useTarget(e.detail.id));
   current.addEventListener('renderstart',()=>{
     if(token!==generation)return;
+    view?.studio();
     current.canvas.addEventListener('pointerdown',e=>{const c=current.components.cursor;if(!c)return;c.canvasBounds=current.canvas.getBoundingClientRect();c.onMouseMove(e);current.components.raycaster.checkIntersections();});
     current.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('#render-error').hidden=false;});
     if(mode==='ar')startAR(current,host,{valid:()=>token===generation,ready:()=>{$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';feedback('Камера готова. Наведи её на карточку.');},failed:m=>failCamera(m,token)});
@@ -162,5 +169,16 @@ $('#zoom-in').addEventListener('click',()=>zoomBy(-.6));$('#zoom-out').addEventL
 $('#retry-render').addEventListener('click',()=>buildScene('demo'));
 let narrow=host.clientWidth<450;new ResizeObserver(()=>{const next=host.clientWidth<450;if(next!==narrow){narrow=next;zoom=defaultZoom();updatePose();}}).observe(host);
 window.addEventListener('pagehide',cleanup);window.addEventListener('pageshow',e=>{if(e.persisted&&!scene)buildScene('demo');});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHold();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopHold();partDragging?.cancel();}});
+partDragging=createPartDragging({
+  source:$('#drag-source'),inventory:$('#inventory-list'),getTraining:()=>training,getView:()=>view,canInteract:()=>mode!=='ar'||tracked,
+  choose(id){stopHold();if(training.selected!==id)training.select(id);else training.setTool('hand');category=ITEMS[id].category;sync();},
+  result:applyResult,feedback,
+  activeChanged(active){$('#viewer').classList.toggle('placing',active);document.querySelectorAll('.viewer-actions button').forEach(b=>b.disabled=active);},
+  rotate(){training.rotatePart();renderInventory();},
+  status(state,target){const el=$('#placement-hint');el.hidden=state==='idle';el.classList.toggle('good',state==='aligned');
+    const messages={outside:'Перенеси деталь в область 3D-сборки',wrong:'Эта деталь не подходит для текущего этапа',orientation:'Поверни деталь: R или кнопка «Повернуть»',aligned:`Совмещено · ${target} · отпусти деталь`,moving:`Совмести деталь с посадкой · ${target}`};el.textContent=messages[state]??'';
+    $('#drag-badge').textContent=training.selected?ITEMS[training.selected].name:'Деталь';if(state==='idle')$('#drag-badge').hidden=true;
+  }
+});
 renderUI();buildScene('demo').catch(()=>{$('#render-error').hidden=false;});

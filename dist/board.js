@@ -1,14 +1,13 @@
 import { PARTS } from './core.js';
+import {hardwareMaterial,bevelGeometry,smallPart,decorateBoard,disposeHardware} from './hardware.js';
 
 const THREE = window.AFRAME.THREE;
 const materials = new Map();
 function material(color, metalness = 0.25, roughness = 0.65) {
-  const key = `${color}/${metalness}/${roughness}`;
-  if (!materials.has(key)) materials.set(key, new THREE.MeshStandardMaterial({ color, metalness, roughness }));
-  return materials.get(key);
+  return hardwareMaterial(color,metalness,roughness);
 }
 function box(group, w, h, d, x, y, z, color, metal = .25) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material(color, metal));
+  const mesh = new THREE.Mesh(bevelGeometry(w, h, d), material(color, metal));
   mesh.position.set(x, y, z); group.add(mesh); return mesh;
 }
 function cylinder(group, radius, height, x, y, z, color) {
@@ -24,7 +23,7 @@ function label(group, text, x, y, z, width, color = '#b5c1a4') {
 }
 function pcbTexture() {
   const c = document.createElement('canvas'); c.width = 1300; c.height = 1560;
-  const ctx = c.getContext('2d'); ctx.fillStyle = '#253729'; ctx.fillRect(0,0,c.width,c.height);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#16231f'; ctx.fillRect(0,0,c.width,c.height);
   let seed = 17; const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i=0;i<140;i++) {
     const x=Math.floor(random()*125)*10+20, y=Math.floor(random()*152)*10+20;
@@ -92,6 +91,7 @@ AFRAME.registerComponent('pc-board', {
     for(let i=0;i<7;i++)cylinder(g,.036,.09,-1.25,-.86-i*.105,.12,'#b8ac68');
     for(let i=0;i<12;i++){box(g,.036,.08,.05,-.91+i*.11,-1.63,.095,'#b4aa6f');}
     label(g,'CPU',-.22,1.09,.21,.28,'#d0e4b4');
+    decorateBoard(g);
     this.zones={};
     for(const [id,p] of Object.entries(PARTS)) {
       const zone=document.createElement('a-box');if(!this.data.assembly)zone.classList.add('socket');zone.dataset.socket=id;
@@ -108,19 +108,7 @@ AFRAME.registerComponent('pc-board', {
   install(id, animate=true) {
     if(this.parts[id])return;
     const p=PARTS[id],g=new THREE.Group();g.position.set(p.position[0],p.position[1],.13);
-    if(id==='cpu') {
-      box(g,.64,.64,.055,0,0,.035,'#4c6451');box(g,.57,.57,.07,0,0,.09,'#c2c8b8',.85);
-      label(g,'PC / LAB',0,.07,.128,.35,'#3d4b39');label(g,'CORE CPU',0,-.07,.128,.32,'#66715f');
-      const tri=new THREE.Mesh(new THREE.ConeGeometry(.035,.065,3),material('#d7bd65'));tri.rotation.x=Math.PI/2;tri.rotation.z=.8;tri.position.set(-.23,-.23,.13);g.add(tri);
-    } else if(id==='ram') {
-      box(g,.07,1.39,.28,0,0,.17,'#375f40');
-      for(let i=0;i<7;i++)box(g,.019,.135,.16,-.047,-.58+i*.19,.19,'#121b15');
-      box(g,.035,1.18,.025,0,0,.33,'#89967a',.65);label(g,'DDR4',0,0,.345,.35,'#cfddbc');
-    } else {
-      box(g,1.08,.27,.035,0,0,.05,'#32624b');box(g,.26,.22,.035,-.31,0,.08,'#18281e');
-      box(g,.41,.23,.012,.10,0,.08,'#c5ccba');label(g,'NVMe 512 GB',.10,0,.09,.37,'#354c38');
-      for(let i=0;i<5;i++)box(g,.035,.025,.015,.49,-.09+i*.045,.08,'#d2bd6a');cylinder(g,.033,.05,-.49,0,.07,'#a7ae9b');
-    }
+    g.add(smallPart(id));
     this.group.add(g);this.parts[id]=g;
     if(animate && !matchMedia('(prefers-reduced-motion: reduce)').matches){g.position.z=.9;this.animations.push({g,start:performance.now()});}
     this.zones[id].setAttribute('visible',false);this.zones[id].classList.remove('socket');
@@ -130,7 +118,7 @@ AFRAME.registerComponent('pc-board', {
   resetParts() {
     this.animations=[];this.hintUntil=0;
     for(const g of Object.values(this.parts)){
-      g.traverse(o=>{o.geometry?.dispose();if(o.material?.map){o.material.map.dispose();o.material.dispose();}});
+      disposeHardware(g);
       this.group.remove(g);
     }
     this.parts={};
@@ -149,7 +137,7 @@ AFRAME.registerComponent('pc-board', {
     }
   },
   remove() {
-    this.group.traverse(o=>{o.geometry?.dispose();if(o.material?.map){o.material.map.dispose();o.material.dispose();}});
+    disposeHardware(this.group);
     this.el.removeObject3D('board');
   }
 });
