@@ -28,6 +28,41 @@ export function createAssembly(modelId='tower',now=()=>Date.now()){
   }
   return {
     model,
+    snapshot(){
+      const next=queue()[queueIndex];
+      return {version:1, model:model.id, route:model.steps.map(step=>step.id).join('/'),
+        index,tool,selected,rotation,errors,elapsed:this.elapsed,totalTurns,
+        doneTargets:[...doneTargets],queueIndex,active,
+        partial:next ? screwTurns.get(queueIndex+':'+next)??0 : 0};
+    },
+    restore(saved){
+      const natural=n=>Number.isSafeInteger(n)&&n>=0;
+      if(!saved || saved.version!==1 || saved.model!==model.id ||
+        saved.route!==model.steps.map(step=>step.id).join('/') ||
+        !natural(saved.index) || saved.index>model.steps.length ||
+        !Object.hasOwn(TOOLS,saved.tool) || (saved.selected!==null&&!Object.hasOwn(ITEMS,saved.selected)) ||
+        ![0,90,180,270].includes(saved.rotation) || !natural(saved.elapsed) || !natural(saved.errors) ||
+        !Number.isFinite(saved.totalTurns) || saved.totalTurns<0)return false;
+      const step=model.steps[saved.index];
+      const targetIds=step?.targets.map(t=>t.id)??[];
+      const screw=step?.kind==='screw';
+      if(!Array.isArray(saved.doneTargets) || saved.doneTargets.some(id=>!targetIds.includes(id)) ||
+        (saved.doneTargets.length && (screw || saved.doneTargets.length>=targetIds.length)) ||
+        !natural(saved.queueIndex) || saved.queueIndex>=(screw?targetIds.length*step.passes:1) ||
+        !Number.isFinite(saved.partial) || saved.partial<0 || saved.partial>=(screw?step.degrees:1) ||
+        (!screw && saved.partial!==0))return false;
+      const order=screw?(step.order??targetIds.map((_,i)=>i)):[];
+      const next=screw?targetIds[order[saved.queueIndex%order.length]]:null;
+      if(saved.active!==null && (!screw || saved.active!==next || saved.tool!==step.tool))return false;
+      this.reset();
+      index=saved.index;tool=saved.tool;selected=saved.selected;rotation=saved.rotation;errors=saved.errors;
+      totalTurns=saved.totalTurns;queueIndex=saved.queueIndex;active=saved.active;
+      started=now()-saved.elapsed*1000;finished=step?null:now();
+      for(const previous of model.steps.slice(0,index))completed.add(previous.id);
+      for(const id of saved.doneTargets)doneTargets.add(id);
+      if(saved.partial)screwTurns.set(queueIndex+':'+next,saved.partial);
+      return true;
+    },
     get step(){return current();},get index(){return index;},get complete(){return index===model.steps.length;},
     get tool(){return tool;},get selected(){return selected;},get rotation(){return rotation;},get errors(){return errors;},
     get elapsed(){return Math.max(0,Math.floor(((finished??now())-started)/1000));},

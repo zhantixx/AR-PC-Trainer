@@ -50,3 +50,26 @@ test('partial screw progress survives tool changes; reset clears every model ope
 test('completion freezes elapsed time and models keep independent progress',()=>{
   let now=1000;const a=createAssembly('compact',()=>now),b=createAssembly('laptop',()=>now);now=61000;while(!a.complete)finishStep(a);now=200000;assert.equal(a.elapsed,60);assert.equal(b.index,0);assert.equal(b.complete,false);assert.equal(a.select('toString'),false);assert.equal(a.setTool('__proto__'),false);
 });
+
+test('partial screw survives reload, including after putting down the driver',()=>{
+  const first=createAssembly('service');reach(first,'remove-panel-screws');prepare(first);
+  first.use(first.expectedScrew);first.turn(137);first.cancelScrew();
+  const resumed=createAssembly('service');
+  assert.ok(resumed.restore(JSON.parse(JSON.stringify(first.snapshot()))));
+  assert.equal(resumed.activeScrew,null);
+  resumed.use(resumed.expectedScrew);
+  assert.equal(resumed.screwProgress,137);
+  assert.equal(resumed.turn(223).type,'screw-complete');
+});
+
+test('restore keeps a connected antenna and rejects an incompatible save without mutation',()=>{
+  const first=createAssembly('laptop');reach(first,'antennas');prepare(first);
+  first.drop(first.step.targets[0].position);
+  const resumed=createAssembly('laptop');
+  assert.ok(resumed.restore(first.snapshot()));
+  assert.equal(resumed.drop(resumed.step.targets[0].position).type,'duplicate');
+  const prior=resumed.index;
+  assert.equal(resumed.restore({...first.snapshot(),route:'old-route'}),false);
+  assert.equal(resumed.index,prior);
+  assert.equal(resumed.drop(resumed.step.targets[1].position).type,'step-complete');
+});
