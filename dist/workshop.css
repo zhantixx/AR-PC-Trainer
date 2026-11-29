@@ -57,3 +57,10 @@ main{width:94%;max-width:1720px;margin:auto}.intro{display:flex;justify-content:
   .viewer:has(.toolbelt[open]) .scene-label { bottom: 120px; }
   .viewer:has(.toolbelt[open]) .part-tray, .viewer:has(.toolbelt[open]) .driver-panel { bottom: 166px; }
 }
+
+#removal-tray { position:absolute; right:12px; top:66px; z-index:6;
+  border:2px dashed #a8cd82; border-radius:10px; padding:14px 20px;
+  background:#21301ef2; color:#e7ffcd; pointer-events:none; }
+#removal-tray.ready { background:#bce989; color:#193014; border-style:solid; }
+.viewer.lifting-step canvas { touch-action:none; }
+.viewer.lifting-step .navigation-tip { visibility:hidden; }

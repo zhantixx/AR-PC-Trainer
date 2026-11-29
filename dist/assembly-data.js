@@ -152,9 +152,10 @@ serviceTitles.shield = 'Сними металлический экран пам�
 serviceTitles['shield-screw'] = 'Выкрути винт экрана памяти';
 const removal = nitroSteps.filter(step => step.id !== 'film').reverse().map(step => {
   const screw = step.kind === 'screw';
+  const lift = step.kind === 'place' || step.id === 'shield';
   return {
-    ...step, id: 'remove-' + step.id, removes: step.id, title: serviceTitles[step.id],
-    description: screw ? 'Выбери отмеченный винт и вращай отвёртку против часовой стрелки.' : 'Коснись отмеченного места на модели, чтобы выполнить операцию.',
+    ...step, lift, id: 'remove-' + step.id, removes: step.id, title: serviceTitles[step.id],
+    description: screw ? 'Выбери отмеченный винт и вращай отвёртку против часовой стрелки.' : lift ? 'Зажми деталь в отмеченной области и перенеси в лоток «На стол». Отпускание вне лотка возвращает деталь в корпус.' : 'Коснись отмеченного места на модели, чтобы выполнить операцию.',
     chapter: 'Разборка', kind: screw ? 'screw' : 'action', item: null, tool: screw ? step.tool : ({panel:'pick', paste:'wipe'}[step.id] ?? 'hand'),
     order: screw ? step.targets.map((_, i) => i).reverse() : undefined
   };

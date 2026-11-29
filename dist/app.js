@@ -50,7 +50,7 @@ function renderTask(){
   if(isScrew){$('#pass-label').textContent=`Проход ${training.pass} из ${s.passes}`;$('#screw-counter').textContent=`${training.fastenersDone} / ${training.fastenersTotal}`;$('#screw-pips').innerHTML=Array.from({length:training.fastenersTotal},(_,i)=>`<i class="${i<training.fastenersDone?'done':''}"></i>`).join('');}
   $('#targets-title').textContent=isScrew?'Точки крепления':isDragStep(s)?'Совмести деталь с разъёмом':'Точки на модели';
   $('#target-buttons').innerHTML=s?s.targets.map(t=>`<button data-target="${t.id}" class="${(!isScrew||t.id===training.expectedScrew)?'expected':''}" ${training.doneTargets.has(t.id)||isDragStep(s)?'disabled':''}>${training.doneTargets.has(t.id)?'✓ ':''}${t.label}</button>`).join(''):'';
-  $('.target-controls small').textContent=isDragStep(s)?'Установка происходит при отпускании детали. Клавиатура: Enter на плашке детали, затем стрелки, R и Enter.':'Можно нажать здесь или прямо на 3D-модели.';
+  $('.target-controls small').textContent=isDragStep(s)?'Установка происходит при отпускании детали. Клавиатура: Enter на плашке детали, затем стрелки, R и Enter.':s?.lift?'Перетащи деталь в лоток. Для управления с клавиатуры выбери кнопку детали здесь.':'Можно нажать здесь или прямо на 3D-модели.';
   $('#route-total').textContent=n;
   $('#step-list').innerHTML=training.model.steps.map((step,i)=>`<li class="${training.completed.has(step.id)?'done':i===training.index?'current':''}">${step.title}${training.completed.has(step.id)?' ✓':''}</li>`).join('');
   $('#scene-label').textContent=training.complete?'POST пройден. Компьютер собран.':isScrew?`Выбери винт · ${TOOLS[s.tool].name} · проход ${training.pass}`:s.title;
@@ -66,7 +66,59 @@ function renderDial(){
   $('#driver-fill').style.width=progress/s.degrees*100+'%';$('#driver-degrees').textContent=`${Math.round(progress)}° / ${s.degrees}°`;
   $('#dial-handle').style.transform=`rotate(${dialRotation}deg)`;
 }
+let lifted=null;
+function cancelLift(){
+  if(!lifted)return;
+  lifted.mesh.position.copy(lifted.origin);
+  const {canvas,pointer}=lifted;
+  lifted=null;
+  if(canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
+  $('#removal-tray').classList.remove('ready');
+}
+function bindRemoval(canvas){
+  const tray=$('#removal-tray');
+  function overTray(e){
+    const r=tray.getBoundingClientRect();
+    return e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom;
+  }
+  canvas.addEventListener('pointerdown',e=>{
+    const step=training.step;
+    if(!step?.lift || lifted || !e.isPrimary || e.button!==0 || (mode==='ar'&&!tracked))return;
+    const target=step.targets[0], [x,y,z]=target.position;
+    const point=view?.pointerToLocal(e.clientX,e.clientY,z);
+    if(!point || Math.abs(point[0]-x)>target.size[0]/2 || Math.abs(point[1]-y)>target.size[1]/2)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(training.tool!==step.tool){feedback('Выбери инструмент «'+TOOLS[step.tool].name+'».');return;}
+    const mesh=view.groups[step.removes];
+    if(!mesh)return;
+    canvas.setPointerCapture(e.pointerId);
+    lifted={mesh,canvas,pointer:e.pointerId,point,origin:mesh.position.clone(),step,start:[e.clientX,e.clientY]};
+  },true);
+  canvas.addEventListener('pointermove',e=>{
+    if(!lifted || lifted.pointer!==e.pointerId)return;
+    const {point,mesh,origin}=lifted;
+    const local=view.pointerToLocal(e.clientX,e.clientY,point[2]);
+    if(local)mesh.position.set(origin.x+local[0]-point[0],origin.y+local[1]-point[1],origin.z+.12);
+    tray.classList.toggle('ready',overTray(e));
+  });
+  canvas.addEventListener('pointerup',e=>{
+    if(!lifted || lifted.pointer!==e.pointerId)return;
+    const {step,start}=lifted;
+    const success=step===training.step && overTray(e) && Math.hypot(e.clientX-start[0],e.clientY-start[1])>10;
+    cancelLift();
+    if(success)useTarget(step.targets[0].id);
+    else feedback('Деталь вернулась в корпус. Отпусти её над лотком «На стол».');
+  });
+  for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
+    if(lifted?.pointer===e.pointerId)cancelLift();
+  });
+}
+window.addEventListener('blur',cancelLift);
+window.addEventListener('keydown',e=>{if(e.key==='Escape')cancelLift();});
 function renderUI(){
+  cancelLift();
+  $('#removal-tray').hidden=!training.step?.lift;
+  $('#viewer').classList.toggle('lifting-step',!!training.step?.lift);
   renderInventory();renderTools();renderTask();renderDial();
   const source=$('#drag-source'),available=isDragStep(training.step)&&training.selected&&training.tool==='hand';source.hidden=!available;
   if(available){const p=ITEMS[training.selected];$('#drag-part-icon').innerHTML=svg(p.icon);$('#drag-part-name').textContent=p.name;source.setAttribute('aria-label',`Перенести ${p.name}. Enter — взять, стрелки — переместить, R — повернуть, Enter — отпустить.`);}
@@ -100,7 +152,7 @@ function turn(degrees){
   }
   if(result.type!=='turn')applyResult(result);
 }
-function prepare(){const s=training.step;if(!s)return;partDragging?.cancel();if(s.item){training.select(s.item);category=ITEMS[s.item].category;}training.setTool(s.tool);sync();feedback(s.kind==='screw'?'Отвёртка готова. Выбери отмеченный винт.':isDragStep(s)?'Зажми деталь на столе и перетащи её в корпус. Зелёная подсветка означает, что её можно отпустить.':'Готово. Теперь нажми на отмеченное место модели.');}
+function prepare(){const s=training.step;if(!s)return;partDragging?.cancel();if(s.item){training.select(s.item);category=ITEMS[s.item].category;}training.setTool(s.tool);sync();feedback(s.kind==='screw'?'Отвёртка готова. Выбери отмеченный винт.':isDragStep(s)?'Зажми деталь на столе и перетащи её в корпус. Зелёная подсветка означает, что её можно отпустить.':s.lift?'Зажми деталь на модели и перенеси в лоток «На стол».':'Готово. Теперь нажми на отмеченное место модели.');}
 function stopHold(){holdStart=null;if(holdFrame!==null)cancelAnimationFrame(holdFrame);holdFrame=null;}
 function startHold(){if(!training.activeScrew)return;stopHold();holdStart=performance.now();let last=holdStart;const frame=time=>{if(holdStart===null)return;const dt=Math.min(50,time-last);last=time;turn(dt*.36);if(holdStart!==null)holdFrame=requestAnimationFrame(frame);};holdFrame=requestAnimationFrame(frame);}
 $('#hold-turn').addEventListener('pointerdown',e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);startHold();});
@@ -134,11 +186,11 @@ $('#model-note-button').addEventListener('click',()=>{$('#note-title').textConte
 function marker(){closeDialogs();$('#marker-dialog').showModal();}
 for(const id of ['marker-button','help-marker','scan-marker-link'])$('#'+id).addEventListener('click',marker);
 function modeUI(){document.body.classList.toggle('ar-active',mode==='ar');$('#demo-mode').classList.toggle('active',mode==='demo');$('#ar-mode').classList.toggle('active',mode==='ar');$('#demo-mode').setAttribute('aria-pressed',mode==='demo');$('#ar-mode').setAttribute('aria-pressed',mode==='ar');$('.viewer-actions').hidden=mode==='ar';$('#scan-message').hidden=mode!=='ar';$('#tracking-status').textContent=mode==='ar'?'ПОДГОТОВКА КАМЕРЫ':'ИНТЕРАКТИВНАЯ МОДЕЛЬ';}
-function cleanup(){partDragging?.cancel();stopHold();inspectionControls?.destroy();inspectionControls=null;stopScene(scene);scene=null;unit=null;view=null;host.querySelectorAll('video').forEach(v=>{v.srcObject?.getTracks().forEach(t=>t.stop());v.remove();});}
+function cleanup(){cancelLift();partDragging?.cancel();stopHold();inspectionControls?.destroy();inspectionControls=null;stopScene(scene);scene=null;unit=null;view=null;host.querySelectorAll('video').forEach(v=>{v.srcObject?.getTracks().forEach(t=>t.stop());v.remove();});}
 async function failCamera(message,token){if(token!==generation)return;await buildScene('demo');feedback(message,'error');}
 function defaultZoom(){return training.model.form==='laptop'?(host.clientWidth<450?12.2:8.9):(host.clientWidth<450?10.7:9.7);}
 function homeInspection(){return createInspectionState({distance:defaultZoom(),pitch:training.model.form==='laptop'?-12:-9,roll:training.model.form==='laptop'?-7:-5,baseY:host.clientWidth<450?-.55:-.30});}
-function inspectionEnabled(){return mode==='demo'&&!!unit&&!partDragging?.active&&drag===null&&holdStart===null;}
+function inspectionEnabled(){return !lifted&&mode==='demo'&&!!unit&&!partDragging?.active&&drag===null&&holdStart===null;}
 function updatePose(){
   if(!unit||mode!=='demo')return;
   unit.setAttribute('position',inspectionPose(inspection).join(' '));unit.setAttribute('rotation',`${inspection.pitch} ${inspection.yaw} ${inspection.roll}`);
@@ -180,7 +232,7 @@ async function buildScene(nextMode){
   if(mode==='ar'){
     const anchor=document.createElement('a-entity');anchor.setAttribute('mindar-image-target','targetIndex: 0');
     anchor.addEventListener('targetFound',()=>{if(token!==generation)return;tracked=true;$('#scan-message').hidden=true;$('#tracking-status').textContent='КАРТОЧКА НАЙДЕНА';});
-    anchor.addEventListener('targetLost',()=>{if(token!==generation)return;tracked=false;partDragging?.cancel();stopHold();$('#scan-message').hidden=false;$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';});current.append(anchor);parent=anchor;
+    anchor.addEventListener('targetLost',()=>{if(token!==generation)return;tracked=false;cancelLift();partDragging?.cancel();stopHold();$('#scan-message').hidden=false;$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';});current.append(anchor);parent=anchor;
   }
   unit=document.createElement('a-entity');unit.id='assembly-model';unit.setAttribute('assembly-view',`model: ${modelId}`);if(mode==='ar'){
     unit.setAttribute('scale','.20 .20 .20');
@@ -190,10 +242,10 @@ async function buildScene(nextMode){
     }
   }parent.append(unit);
   current.addEventListener('assembly-ready',e=>{if(token!==generation)return;view=e.detail.view;view.setCutaway(cutaway);view.sync(training);updatePose();});
-  current.addEventListener('assembly-use',e=>useTarget(e.detail.id));
+  current.addEventListener('assembly-use',e=>{if(!training.step?.lift)useTarget(e.detail.id);});
   current.addEventListener('renderstart',()=>{
     if(token!==generation)return;
-    view?.studio();
+    view?.studio();bindRemoval(current.canvas);
     if(mode==='demo'){
       current.canvas.setAttribute('tabindex','0');current.canvas.setAttribute('aria-label','Осмотр компьютера. Мышью — вращение, колесом — масштаб, правой кнопкой — сдвиг. Стрелки — вращение, Shift и стрелки — сдвиг, F — фокус этапа, Home — общий вид.');
       inspectionControls=createInspectionControls({canvas:current.canvas,scene:current,enabled:inspectionEnabled,
