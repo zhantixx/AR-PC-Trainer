@@ -5,7 +5,7 @@ const screw = (id,title,targets,options={}) => task(id,title,'Выбери ну�
 const place = (id,title,description,item,t,options={})=>task(id,title,description,'place',[t],{item,...options});
 const connect = (id,title,description,item,t,options={})=>task(id,title,description,'connect',[t],{item,chapter:'Подключение',...options});
 
-export const TOOLS = Object.freeze({hand:{name:'Руки',short:'Сборка',icon:'hand'},ph2:{name:'Отвёртка PH2',short:'PH2',icon:'driver'},ph0:{name:'Отвёртка PH0',short:'PH0',icon:'driver'},paste:{name:'Термопаста',short:'Паста',icon:'paste'}});
+export const TOOLS = Object.freeze({hand:{name:'Руки',short:'Сборка',icon:'hand'},ph2:{name:'Отвёртка PH2',short:'PH2',icon:'driver'},ph0:{name:'Отвёртка PH0',short:'PH0',icon:'driver'},paste:{name:'Термопаста',short:'Паста',icon:'paste'},pick:{name:'Пластиковый медиатор',short:'Медиатор',icon:'hand',service:true},wipe:{name:'Безворсовая салфетка',short:'Салфетка',icon:'hand',service:true}});
 export const ITEMS = Object.freeze({
   board:{name:'Материнская плата',spec:'Плата + I/O + крепёж',icon:'board',category:'parts'},
   cpu:{name:'Процессор',spec:'LGA · ключ по треугольнику',icon:'cpu',category:'parts'},
@@ -155,7 +155,7 @@ const removal = nitroSteps.filter(step => step.id !== 'film').reverse().map(step
   return {
     ...step, id: 'remove-' + step.id, removes: step.id, title: serviceTitles[step.id],
     description: screw ? 'Выбери отмеченный винт и вращай отвёртку против часовой стрелки.' : 'Коснись отмеченного места на модели, чтобы выполнить операцию.',
-    chapter: 'Разборка', kind: screw ? 'screw' : 'action', item: null, tool: screw ? step.tool : 'hand',
+    chapter: 'Разборка', kind: screw ? 'screw' : 'action', item: null, tool: screw ? step.tool : ({panel:'pick', paste:'wipe'}[step.id] ?? 'hand'),
     order: screw ? step.targets.map((_, i) => i).reverse() : undefined
   };
 });

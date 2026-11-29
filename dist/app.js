@@ -25,8 +25,11 @@ function renderInventory(){
   $('#rotate-part').hidden=!training.selected||training.tool!=='hand'||training.step?.kind!=='place';
   $('#rotate-part span').textContent=`Повернуть 90° · ${training.rotation}°`;
 }
+const workTools = $('#work-tools');
+workTools.open = !matchMedia('(max-width: 650px)').matches;
 function renderTools(){
-  $('#tools').innerHTML=Object.entries(TOOLS).map(([id,t])=>`<button data-tool="${id}" class="${training.tool===id?'active':''}" aria-pressed="${training.tool===id}" title="${t.name}" aria-label="${t.name}">${svg(t.icon)}${t.short}</button>`).join('');
+  $('#equipped-tool').textContent=TOOLS[training.tool].name;
+  $('#tools').innerHTML=Object.entries(TOOLS).filter(([id])=>!TOOLS[id].service || training.model.id==='service').map(([id,t])=>`<button data-tool="${id}" class="${training.tool===id?'active':''}" aria-pressed="${training.tool===id}" title="${t.name}" aria-label="${t.name}">${svg(t.icon)}${t.short}</button>`).join('');
 }
 function renderTask(){
   const s=training.step,n=training.model.steps.length,pct=Math.round(training.index/n*100);
@@ -112,7 +115,7 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])dial.addEv
 dial.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();turn(90);}});
 $('#close-driver').addEventListener('click',()=>{stopHold();training.cancelScrew();sync();});
 $('#inventory-list').addEventListener('click',e=>{const button=e.target.closest('[data-item]');if(!button)return;stopHold();training.select(button.dataset.item);sync();feedback(`В руках: ${ITEMS[training.selected].name}.`);});
-$('#tools').addEventListener('click',e=>{const button=e.target.closest('[data-tool]');if(!button)return;partDragging?.cancel();stopHold();training.setTool(button.dataset.tool);sync();feedback(`Инструмент: ${TOOLS[training.tool].name}.`);});
+$('#tools').addEventListener('click',e=>{const button=e.target.closest('[data-tool]');if(!button)return;partDragging?.cancel();stopHold();training.setTool(button.dataset.tool);if(matchMedia('(max-width: 650px)').matches)workTools.open=false;sync();feedback(`Инструмент: ${TOOLS[training.tool].name}.`);});
 $('#target-buttons').addEventListener('click',e=>{const button=e.target.closest('[data-target]');if(button)useTarget(button.dataset.target);});
 $('#parts-tab').addEventListener('click',()=>{category='parts';renderInventory();});$('#cables-tab').addEventListener('click',()=>{category='cables';renderInventory();});
 $('#rotate-part').addEventListener('click',()=>{training.rotatePart();renderInventory();feedback(`Поворот детали: ${training.rotation}°. Совмести ключ и направление разъёма.`);});
