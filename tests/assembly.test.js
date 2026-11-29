@@ -73,3 +73,18 @@ test('restore keeps a connected antenna and rejects an incompatible save without
   assert.equal(resumed.index,prior);
   assert.equal(resumed.drop(resumed.step.targets[1].position).type,'step-complete');
 });
+
+test('stepping back clears partial fasteners and survives reload at the previous operation',()=>{
+  const a=createAssembly('service');assert.equal(a.previousStep(),false);
+  reach(a,'remove-panel-screws');prepare(a);a.use(a.expectedScrew);a.turn(90);
+  assert.equal(a.previousStep(),true);assert.equal(a.step.id,'remove-ac');
+  assert.equal(a.totalTurns,0);assert.equal(a.activeScrew,null);
+  const restored=createAssembly('service');assert.ok(restored.restore(a.snapshot()));
+  finishStep(restored);assert.equal(restored.step.id,'remove-panel-screws');assert.equal(restored.fastenersDone,0);
+});
+
+test('a completed scenario can replay its final operation',()=>{
+  const a=createAssembly('compact');while(!a.complete)finishStep(a);
+  assert.ok(a.previousStep());assert.equal(a.complete,false);assert.equal(a.step.id,'boot');
+  finishStep(a);assert.equal(a.complete,true);
+});

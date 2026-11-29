@@ -105,6 +105,20 @@ export function createAssembly(modelId='tower',now=()=>Date.now()){
       if(queueIndex===queue().length)return advance();
       return{type:'screw-complete',target};
     },
+    previousStep(){
+      if(index===0)return false;
+      if(finished!==null)started+=now()-finished;
+      finished=null;
+      index--;
+      completed.delete(current().id);
+      selected=null;rotation=0;tool='hand';active=null;
+      doneTargets.clear();screwTurns.clear();queueIndex=0;
+      totalTurns=model.steps.slice(0,index).reduce((turns,step)=>{
+        if(step.kind!=='screw')return turns;
+        return turns+step.targets.length*step.passes*step.degrees/360;
+      },0);
+      return true;
+    },
     reset(){index=0;tool='hand';selected=null;rotation=0;errors=0;started=now();finished=null;active=null;queueIndex=0;totalTurns=0;completed.clear();doneTargets.clear();screwTurns.clear();}
   };
 }

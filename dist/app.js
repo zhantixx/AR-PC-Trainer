@@ -57,6 +57,8 @@ function renderTools(){
   $('#tools').innerHTML=Object.entries(TOOLS).filter(([id])=>!TOOLS[id].service || training.model.id==='service').map(([id,t])=>`<button data-tool="${id}" class="${training.tool===id?'active':''}" aria-pressed="${training.tool===id}" title="${t.name}" aria-label="${t.name}">${svg(t.icon)}${t.short}</button>`).join('');
 }
 function renderTask(){
+  $('#previous-step').disabled=training.index===0;
+  $('#previous-step').title=training.index ? training.model.steps[training.index-1].title : 'Начало маршрута';
   const s=training.step,n=training.model.steps.length,pct=Math.round(training.index/n*100);
   $('#step-counter').textContent=`${String(Math.min(training.index+1,n)).padStart(2,'0')} / ${n}`;
   $('#progress-percent').textContent=`${pct}%`;$('#progress-text').textContent=`${training.index} из ${n} этапов`;
@@ -205,6 +207,15 @@ document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if
 function openModels(){partDragging?.cancel();closeDialogs();$('#model-grid').innerHTML=Object.values(MODELS).map(m=>{const t=sessions.get(m.id);return`<button class="model-card ${m.id===modelId?'active':''}" data-model="${m.id}"><span class="model-card-art ${m.form}">${svg(m.form==='laptop'?'laptop':'case')}</span><span class="eyebrow">${m.tag}</span><strong>${m.name}</strong><p>${m.description}</p><small>${m.spec}<br>Этапы: ${m.steps.length} · ${m.time}</small><span class="model-card-action"><span>${m.id===modelId?'Текущая модель':t?.index?'Продолжить сборку':'Выбрать модель'}</span><span>${t?Math.round(t.index/m.steps.length*100):0}%</span></span></button>`;}).join('');$('#model-dialog').showModal();}
 $('#model-button').addEventListener('click',openModels);$('#next-model').addEventListener('click',openModels);
 $('#model-grid').addEventListener('click',e=>{const button=e.target.closest('[data-model]');if(!button)return;const id=button.dataset.model;closeDialogs();if(id===modelId)return;stopHold();saveProgress();modelId=id;if(!sessions.has(id))sessions.set(id,createAssembly(id));training=sessions.get(id);dialRotation=training.screwProgress*(training.step?.removes?-1:1);saveProgress();category=training.step?.item?ITEMS[training.step.item].category:'parts';renderUI();buildScene(mode);feedback(`Конфигурация ${training.model.name}. ${training.model.note}`);});
+$('#previous-step').addEventListener('click',()=>{
+  partDragging?.cancel();cancelLift();stopHold();drag=null;
+  if(!training.previousStep())return;
+  dialRotation=0;
+  category=training.step.item ? ITEMS[training.step.item].category : 'parts';
+  sync();
+  requestFollowFocus();
+  feedback('Повтори этап «'+training.step.title+'».');
+});
 $('#reset-button').addEventListener('click',()=>{if(!confirm('Начать сценарий '+training.model.name+' заново? Его сохранённый прогресс будет сброшен.'))return;partDragging?.cancel();stopHold();training.reset();category='parts';closeDialogs();sync();feedback(training.step.title);});
 $('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());
 $('#model-note-button').addEventListener('click',()=>{$('#note-title').textContent=training.model.name;$('#note-copy').textContent=training.model.note;$('#note-dialog').showModal();});

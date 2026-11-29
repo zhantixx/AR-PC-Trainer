@@ -158,16 +158,15 @@ AFRAME.registerComponent('assembly-view',{
         if(step.removes && !done.has(step.id))done.add(step.removes);
       }
     }
-    if(s?.removes){
-      for(const step of this.model.steps){
-        if(step.removes && !done.has(step.id))done.add(step.removes);
-      }
-    }
     if(this.board){
       this.board.object3D.visible=done.has('board');const bc=this.board.components['pc-board'];
       if(bc?.parts){
-        if(!done.has('cpu')&&bc.parts.cpu)bc.resetParts();
-        for(const [step,id] of [['cpu','cpu'],['ram1','ram'],['ssd','ssd']])if(done.has(step))bc.install(id,step===animateId);
+        const installed=[['cpu','cpu'],['ram1','ram'],['ssd','ssd']];
+        if(installed.some(([step,id])=>bc.parts[id]&&!done.has(step))){
+          if(this.ram2){bc.group.remove(this.ram2);this.ram2=null;}
+          bc.resetParts();
+        }
+        for(const [step,id] of installed)if(done.has(step))bc.install(id,step===animateId);
         if(done.has('ram2')&&bc.parts.ram&&!this.ram2){this.ram2=bc.parts.ram.clone();this.ram2.position.x=1.18;bc.group.add(this.ram2);}
         if(!done.has('ram2')&&this.ram2){bc.group.remove(this.ram2);this.ram2=null;}
       }
@@ -188,7 +187,6 @@ AFRAME.registerComponent('assembly-view',{
           fraction=queue.slice(0,this.training.fastenersDone).filter(id=>id===t.id).length/step.passes;
           if(this.training.activeScrew===t.id)fraction+=this.training.screwProgress/step.degrees/step.passes;
         }
-        if(s?.removes===step.id){fraction=1-fraction;mesh.visible=fraction>0;}
         if(s?.removes===step.id){fraction=1-fraction;mesh.visible=fraction>0;}
         mesh.position.z=t.position[2]+.02-.065*fraction;
       }
