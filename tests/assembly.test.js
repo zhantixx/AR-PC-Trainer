@@ -16,7 +16,7 @@ for(const [id,m] of Object.entries(MODELS)){
   });
   test(`${id}: recipe has distinct steps, valid items, tools, and screw patterns`,()=>{
     assert.equal(new Set(m.steps.map(s=>s.id)).size,m.steps.length);
-    for(const s of m.steps){assert.ok(TOOLS[s.tool]);if(s.item)assert.ok(ITEMS[s.item]);assert.ok(s.targets.length);assert.equal(new Set(s.targets.map(t=>t.id)).size,s.targets.length);for(const t of s.targets)assert.ok(t.position.every(Number.isFinite));if(s.kind==='screw'){assert.ok(s.degrees>0);assert.ok(s.passes>0);if(s.order)assert.deepEqual([...s.order].sort(),s.targets.map((_,i)=>i));}}
+    for(const s of m.steps){assert.ok(TOOLS[s.tool]);if(s.item)assert.ok(ITEMS[s.item]);assert.ok(s.targets.length);assert.equal(new Set(s.targets.map(t=>t.id)).size,s.targets.length);for(const t of s.targets)assert.ok(t.position.every(Number.isFinite));if(s.kind==='screw'){assert.ok(s.degrees>0);assert.ok(s.passes>0);if(s.order)assert.deepEqual([...s.order].sort((a,b)=>a-b),s.targets.map((_,i)=>i));}}
   });
 }
 test('future component, missing selection and wrong tool cannot place motherboard',()=>{

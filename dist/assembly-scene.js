@@ -67,20 +67,25 @@ AFRAME.registerComponent('assembly-view',{
     for(const x of [-2.35,2.35])box(base,.08,3.2,.32,x,0,.06,'#becbd0',.8);
     for(const y of [-1.6,1.6])box(base,4.65,.07,.3,0,y,.06,'#becbd0',.8);
     for(const x of [-1.5,1.5]){const hinge=cyl(base,.10,.7,x,1.65,-.06,'#687e88');hinge.rotation.set(0,0,Math.PI/2);}
-    text(base,'NOVA 15 / SERVICE VIEW',0,-1.47,.08,1.7,'#9fb8c1');
+    text(base,this.model.id==='service'?'NITRO 5 / AN515-46':'NOVA 15 / SERVICE VIEW',0,-1.47,.08,1.7,'#9fb8c1');
     const board=this.part('board');box(board,2.65,1.65,.065,-.65,.46,.10,'#2e5d60');
     for(let i=0;i<20;i++)box(board,.11,.07,.025,-1.82+(i%8)*.28,.9-Math.floor(i/8)*.25,.15,i%3?'#1a3035':'#a4b0a4');
     box(board,.55,.55,.055,-.85,.6,.16,'#adb9ad',.7);text(board,'CPU / BGA',-.85,.6,.20,.43,'#334941');
     for(let i=0;i<3;i++)box(board,.19,.12,.12,-1.98,.82-i*.24,.15,'#a2b3b7',.75);
     text(board,'SYSTEM BOARD',-.6,-.12,.17,1.05);
     const ram=this.part('ram1');box(ram,1.08,.45,.06,-.12,.02,.21,'#35664e');for(let i=0;i<4;i++)box(ram,.17,.28,.025,-.48+i*.24,.02,.255,'#162a24');box(ram,1.03,.045,.02,-.12,-.22,.24,'#baa969',.7);
+    if(this.model.id==='service'){
+      const shield=this.part('shield');
+      box(shield,1.24,.56,.04,-.12,.02,.29,'#9fa8af',.85);
+      for(let i=0;i<9;i++)box(shield,.035,.32,.009,-.56+i*.11,.02,.315,'#58636b');
+    }
     const ssd=this.part('ssd');box(ssd,1.1,.3,.04,1.12,.25,.18,'#2f6662');box(ssd,.58,.24,.025,1.12,.25,.215,'#d3dad2');text(ssd,'NVMe / 1TB',1.12,.25,.233,.51,'#324b43');
     const film=this.part('film');box(film,.48,.48,.01,-.85,.6,.21,'#67afd4');text(film,'PEEL',-.85,.6,.22,.35,'#163247');
     const paste=this.part('paste');cyl(paste,.075,.015,-.85,.6,.21,'#c8c9c6');
     const cooler=this.part('cooler');box(cooler,.91,.83,.12,-.85,.6,.28,'#aa8b5f',.8);
     const lf=fan(cooler,-1.66,.92,.29,.40),rf=fan(cooler,1.6,.98,.29,.40);this.rotors.push(lf.rotor,rf.rotor);
     for(let i=0;i<2;i++)wire(cooler,[[-1.65,.92,.3],[-.85,.6+i*.12,.37],[.38,1.08+i*.12,.36],[1.6,.98,.3]],'#bb9053',.045);
-    const battery=this.part('battery');box(battery,3.85,.72,.15,0,-.99,.18,'#17272d');for(let i=0;i<3;i++)box(battery,1.16,.58,.02,-1.25+i*1.25,-.99,.27,'#24373a');text(battery,'Li-ion  /  54 Wh',0,-.99,.292,1.4,'#99b2b6');
+    const battery=this.part('battery');box(battery,3.85,.72,.15,0,-.99,.18,'#17272d');for(let i=0;i<3;i++)box(battery,1.16,.58,.02,-1.25+i*1.25,-.99,.27,'#24373a');text(battery,this.model.id==='service'?'Li-ion / NITRO':'Li-ion  /  54 Wh',0,-.99,.292,1.4,'#99b2b6');
     const wifi=this.part('wifi');box(wifi,.53,.39,.05,1.22,-.28,.19,'#476d67');box(wifi,.34,.3,.025,1.22,-.28,.23,'#aab7af');text(wifi,'Wi-Fi',1.22,-.28,.25,.28,'#344a42');
     const panel=this.part('panel');this.panelMesh=box(panel,4.63,3.12,.05,0,0,.55,'#9ab3bd',.7);this.panelMesh.material=new T.MeshStandardMaterial({color:'#a7bdc7',metalness:.6,roughness:.6,transparent:true,opacity:.14,depthWrite:false});
     for(let i=0;i<15;i++)box(panel,.018,.26,.015,-1.9+i*.085,.85,.59,'#4f6770');
@@ -148,6 +153,16 @@ AFRAME.registerComponent('assembly-view',{
   },
   sync(training,animateId=null){
     this.training=training;const done=training.completed,s=training.step;
+    if(s?.removes){
+      for(const step of this.model.steps){
+        if(step.removes && !done.has(step.id))done.add(step.removes);
+      }
+    }
+    if(s?.removes){
+      for(const step of this.model.steps){
+        if(step.removes && !done.has(step.id))done.add(step.removes);
+      }
+    }
     if(this.board){
       this.board.object3D.visible=done.has('board');const bc=this.board.components['pc-board'];
       if(bc?.parts){
@@ -161,18 +176,20 @@ AFRAME.registerComponent('assembly-view',{
     if(this.groups.lever){this.groups.lever.visible=done.has('socket-open')&&!done.has('socket-close');}
     this.groups.film.visible=s?.id==='film';this.groups.paste.visible=done.has('paste')&&!done.has('cooler');
     if(animateId&&this.groups[animateId]&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const g=this.groups[animateId];g.position.z=.65;this.animations.push({g,start:performance.now()});}
-    for(const step of this.model.steps.filter(x=>x.kind==='screw')){
+    for(const step of this.model.steps.filter(x=>x.kind==='screw'&&!x.removes)){
       for(let i=0;i<step.targets.length;i++){
         const t=step.targets[i],key=step.id+'/'+t.id;
         if(!this.fasteners.has(key))this.fasteners.set(key,fastener(this.root,t.position));
         const mesh=this.fasteners.get(key);mesh.visible=done.has(step.id)||s?.id===step.id;
         let fraction=done.has(step.id)?1:0;
-        if(s?.id===step.id){
-          const order=step.order??step.targets.map((_,i)=>i);
+        if(s?.id===step.id||s?.removes===step.id){
+          const order=s.order??step.targets.map((_,i)=>i);
           const queue=Array.from({length:step.passes},()=>order.map(j=>step.targets[j].id)).flat();
           fraction=queue.slice(0,this.training.fastenersDone).filter(id=>id===t.id).length/step.passes;
           if(this.training.activeScrew===t.id)fraction+=this.training.screwProgress/step.degrees/step.passes;
         }
+        if(s?.removes===step.id){fraction=1-fraction;mesh.visible=fraction>0;}
+        if(s?.removes===step.id){fraction=1-fraction;mesh.visible=fraction>0;}
         mesh.position.z=t.position[2]+.02-.065*fraction;
       }
     }
@@ -203,7 +220,7 @@ AFRAME.registerComponent('assembly-view',{
   turnVisual(degrees){
     this.driverAngle+=degrees*Math.PI/180;this.driver.rotation.z=-this.driverAngle;
     const s=this.training?.step,id=this.training?.activeScrew;
-    const head=this.fasteners.get(s?.id+'/'+id);
+    const head=this.fasteners.get((s?.removes??s?.id)+'/'+id);
     if(head){head.rotation.z-=degrees*Math.PI/180;head.position.z-=.065*degrees/(s.degrees*s.passes);}
   },
   hint(){this.hintUntil=performance.now()+5000;},

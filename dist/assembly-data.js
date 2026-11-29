@@ -114,8 +114,54 @@ function laptop(){
   ];
 }
 
-export const MODELS=Object.freeze({
+const models={
   tower:{id:'tower',name:'Forge ATX',type:'Игровой системный блок',tag:'ATX / DISCRETE GPU',description:'Просторный корпус, отдельная видеокарта и полный комплект кабелей.',spec:'2 × 8 ГБ · NVMe 1 ТБ · БП 650 Вт',color:'#9ed75e',steps:desktop(),time:'15–20 минут',form:'tower',note:'Стойки платы, рамка кулера и корпусные вентиляторы уже установлены. Процессор LGA; кулер с четырьмя винтами.'},
   compact:{id:'compact',name:'Core mATX',type:'Компактный системный блок',tag:'mATX / INTEGRATED GPU',description:'Светлый компактный корпус и встроенная графика. Меньше деталей, тот же порядок работы.',spec:'2 × 8 ГБ · NVMe 1 ТБ · БП 450 Вт',color:'#d7d9d1',steps:desktop(true),time:'12–15 минут',form:'compact',note:'Учебная конфигурация со встроенной графикой: отдельная видеокарта и кабель PCIe не нужны. Стойки и вентиляторы подготовлены.'},
   laptop:{id:'laptop',name:'Nova 15',type:'Ноутбук с доступными модулями',tag:'15″ / SO-DIMM / M.2',description:'Шлейфы, тепловые трубки, аккумулятор и мелкий крепёж PH0.',spec:'SO-DIMM 16 ГБ · NVMe 1 ТБ · АКБ 54 Вт·ч',color:'#91b5db',steps:laptop(),time:'15–20 минут',form:'laptop',note:'Типовая учебная модель с распаянным процессором. Дисплей и клавиатура уже в основании. Геометрия и крепёж не копируют конкретную марку.'}
+};
+
+const serviceTitles = {
+  boot: 'Выключи ноутбук', ac: 'Отсоедини адаптер питания',
+  'panel-screws': 'Выкрути винты нижней крышки', panel: 'Сними нижнюю крышку',
+  'battery-cable': 'Отсоедини аккумулятор', 'battery-screws': 'Освободи крепления аккумулятора',
+  battery: 'Извлеки аккумулятор', antennas: 'Отсоедини антенны MAIN и AUX',
+  'wifi-screw': 'Выкрути винт Wi-Fi', wifi: 'Извлеки модуль Wi-Fi',
+  speakers: 'Отсоедини динамики', touchpad: 'Открой фиксатор и отсоедини тачпад',
+  keyboard: 'Открой фиксатор и отсоедини клавиатуру', display: 'Отсоедини шлейф дисплея',
+  'fan-cable': 'Отключи вентиляторы', 'cooler-screws': 'Ослабь крепления радиатора',
+  cooler: 'Сними модуль охлаждения', paste: 'Удали старую термопасту',
+  'ssd-screw': 'Выкрути винт накопителя', ssd: 'Извлеки SSD',
+  ram1: 'Освободи защёлки и извлеки SO-DIMM', 'board-screws': 'Выкрути винты платы',
+  board: 'Извлеки системную плату'
+};
+const nitroSteps = laptop();
+function nitroStep(id){return nitroSteps.find(step=>step.id===id);}
+nitroStep('panel-screws').targets.push(
+  point('lid9','Боковой винт 9',-2.17,0,.65),
+  point('lid10','Боковой винт 10',2.17,0,.65),
+  point('lid11','Центральный винт 11',0,.08,.65)
+);
+nitroStep('battery-screws').targets = [point('bat1','Винт аккумулятора',0,-1.3,.28)];
+nitroStep('board-screws').targets = nitroStep('board-screws').targets.slice(0,3);
+const shieldPosition = nitroSteps.indexOf(nitroStep('ram1'))+1;
+nitroSteps.splice(shieldPosition,0,
+  task('shield','Установи экран памяти','Совмести металлический экран с модулем SO-DIMM.','action',[point('shield','Экран памяти',-.12,.02,.31)]),
+  screw('shield-screw','Закрепи экран памяти',[point('shield1','Винт экрана',.47,.02,.32)],{tool:'ph0'})
+);
+serviceTitles.shield = 'Сними металлический экран памяти';
+serviceTitles['shield-screw'] = 'Выкрути винт экрана памяти';
+const removal = nitroSteps.filter(step => step.id !== 'film').reverse().map(step => {
+  const screw = step.kind === 'screw';
+  return {
+    ...step, id: 'remove-' + step.id, removes: step.id, title: serviceTitles[step.id],
+    description: screw ? 'Выбери отмеченный винт и вращай отвёртку против часовой стрелки.' : 'Коснись отмеченного места на модели, чтобы выполнить операцию.',
+    chapter: 'Разборка', kind: screw ? 'screw' : 'action', item: null, tool: screw ? step.tool : 'hand',
+    order: screw ? step.targets.map((_, i) => i).reverse() : undefined
+  };
 });
+models.service = {
+  ...models.laptop, id: 'service', name: 'Acer Nitro 5', spec: 'AN515-46 · SO-DIMM · M.2', note: 'Учебная компоновка AN515-46. Крепёж крышки, аккумулятора и экрана памяти учтён по руководству Acer. Геометрия и маршрут упрощены.', tag: 'РАЗБОРКА И СБОРКА',
+  description: 'Разбери собранный ноутбук, затем собери его и проверь запуск.',
+  time: '30–40 минут', steps: [...removal, ...nitroSteps.filter(step => step.id !== 'film')]
+};
+export const MODELS = Object.freeze(models);
