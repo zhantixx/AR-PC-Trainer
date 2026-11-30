@@ -4,10 +4,11 @@ import {isDragStep,assessPlacement,placementHint} from './placement.js';
 export function createAssembly(modelId='tower',now=()=>Date.now()){
   if(!Object.hasOwn(MODELS,modelId))throw new Error('Unknown model');
   const model=MODELS[modelId];let index=0,tool='hand',selected=null,rotation=0,errors=0,started=now(),finished=null,active=null;
+  const mistakes=new Map();
   const completed=new Set(),doneTargets=new Set(),screwTurns=new Map();let queueIndex=0,totalTurns=0;
   const current=()=>model.steps[index]??null;
   const queue=()=>{const s=current();if(s?.kind!=='screw')return[];const order=s.order??s.targets.map((_,i)=>i);return Array.from({length:s.passes},()=>order.map(i=>s.targets[i].id)).flat();};
-  function fail(type,message){errors++;return{type,message};}
+  function fail(type,message){errors++;const key=current().title+" — "+message;mistakes.set(key,(mistakes.get(key)??0)+1);return{type,message};}
   function advance(){
     const step=current();completed.add(step.id);index++;doneTargets.clear();screwTurns.clear();queueIndex=0;active=null;
     if(index===model.steps.length)finished=now();
@@ -31,7 +32,7 @@ export function createAssembly(modelId='tower',now=()=>Date.now()){
     snapshot(){
       const next=queue()[queueIndex];
       return {version:1, model:model.id, route:model.steps.map(step=>step.id).join('/'),
-        index,tool,selected,rotation,errors,elapsed:this.elapsed,totalTurns,
+        index,tool,selected,rotation,errors,mistakes:[...mistakes],elapsed:this.elapsed,totalTurns,
         doneTargets:[...doneTargets],queueIndex,active,
         partial:next ? screwTurns.get(queueIndex+':'+next)??0 : 0};
     },
@@ -55,6 +56,7 @@ export function createAssembly(modelId='tower',now=()=>Date.now()){
       const next=screw?targetIds[order[saved.queueIndex%order.length]]:null;
       if(saved.active!==null && (!screw || saved.active!==next || saved.tool!==step.tool))return false;
       this.reset();
+      for(const row of Array.isArray(saved.mistakes)?saved.mistakes:[]){if(Array.isArray(row)&&typeof row[0]==="string"&&natural(row[1]))mistakes.set(row[0],row[1]);}
       index=saved.index;tool=saved.tool;selected=saved.selected;rotation=saved.rotation;errors=saved.errors;
       totalTurns=saved.totalTurns;queueIndex=saved.queueIndex;active=saved.active;
       started=now()-saved.elapsed*1000;finished=step?null:now();
@@ -119,6 +121,6 @@ export function createAssembly(modelId='tower',now=()=>Date.now()){
       },0);
       return true;
     },
-    reset(){index=0;tool='hand';selected=null;rotation=0;errors=0;started=now();finished=null;active=null;queueIndex=0;totalTurns=0;completed.clear();doneTargets.clear();screwTurns.clear();}
+    reset(){mistakes.clear();index=0;tool='hand';selected=null;rotation=0;errors=0;started=now();finished=null;active=null;queueIndex=0;totalTurns=0;completed.clear();doneTargets.clear();screwTurns.clear();}
   };
 }

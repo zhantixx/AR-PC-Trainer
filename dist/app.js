@@ -5,11 +5,13 @@ import './assembly-scene.js';
 import {isDragStep} from './placement.js';
 import {createPartDragging} from './part-dragging.js';
 import {createInspectionState,inspectionPose,rotateInspection,panInspection,zoomInspection,wheelFactor,focusInspection} from './inspection-state.js';
-import {createInspectionControls} from './inspection-controls.js';
+import {bindTouchInspection,createInspectionControls} from './inspection-controls.js';
 
 const $=s=>document.querySelector(s),host=$('#scene-host');
 const sessions=new Map();
-const storagePrefix='pc-lab:progress:';
+const exam=new URLSearchParams(location.search).has('exam');
+document.body.classList.toggle('exam',exam);
+const storagePrefix=exam?'pc-lab:exam:':'pc-lab:progress:';
 let modelId='tower';
 try {
   for(const id of Object.keys(MODELS)){
@@ -57,6 +59,9 @@ function renderTools(){
   $('#tools').innerHTML=Object.entries(TOOLS).filter(([id])=>!TOOLS[id].service || training.model.id==='service').map(([id,t])=>`<button data-tool="${id}" class="${training.tool===id?'active':''}" aria-pressed="${training.tool===id}" title="${t.name}" aria-label="${t.name}">${svg(t.icon)}${t.short}</button>`).join('');
 }
 function renderTask(){
+  $('#review-exam').hidden=!exam||!training.complete;
+  $('#exam-mode').textContent=exam?'Вернуться к тренировке':'Экзамен';
+
   $('#previous-step').disabled=training.index===0;
   $('#previous-step').title=training.index ? training.model.steps[training.index-1].title : 'Начало маршрута';
   const s=training.step,n=training.model.steps.length,pct=Math.round(training.index/n*100);
@@ -76,9 +81,10 @@ function renderTask(){
   const isScrew=s?.kind==='screw';$('#fastener-info').hidden=!isScrew;
   if(isScrew){$('#pass-label').textContent=`Проход ${training.pass} из ${s.passes}`;$('#screw-counter').textContent=`${training.fastenersDone} / ${training.fastenersTotal}`;$('#screw-pips').innerHTML=Array.from({length:training.fastenersTotal},(_,i)=>`<i class="${i<training.fastenersDone?'done':''}"></i>`).join('');}
   $('#targets-title').textContent=isScrew?'Точки крепления':isDragStep(s)?'Совмести деталь с разъёмом':'Точки на модели';
-  $('#target-buttons').innerHTML=s?s.targets.map(t=>`<button data-target="${t.id}" class="${(!isScrew||t.id===training.expectedScrew)?'expected':''}" ${training.doneTargets.has(t.id)||isDragStep(s)?'disabled':''}>${training.doneTargets.has(t.id)?'✓ ':''}${t.label}</button>`).join(''):'';
+  $('#target-buttons').innerHTML=s?s.targets.map(t=>`<button data-target="${t.id}" class="${(!exam&&(!isScrew||t.id===training.expectedScrew))?'expected':''}" ${training.doneTargets.has(t.id)||isDragStep(s)?'disabled':''}>${training.doneTargets.has(t.id)?'✓ ':''}${t.label}</button>`).join(''):'';
   $('.target-controls small').textContent=isDragStep(s)?'Установка происходит при отпускании детали. Клавиатура: Enter на плашке детали, затем стрелки, R и Enter.':s?.lift?'Перетащи деталь в лоток. Для управления с клавиатуры выбери кнопку детали здесь.':'Можно нажать здесь или прямо на 3D-модели.';
   $('#route-total').textContent=n;
+  if(exam){$('#mobile-step').textContent='Этап '+Math.min(n,training.index+1)+' / '+n;}
   $('#step-list').innerHTML=training.model.steps.map((step,i)=>`<li class="${training.completed.has(step.id)?'done':i===training.index?'current':''}">${step.title}${training.completed.has(step.id)?' ✓':''}</li>`).join('');
   $('#scene-label').textContent=training.complete?'POST пройден. Компьютер собран.':isScrew?`Выбери винт · ${TOOLS[s.tool].name} · проход ${training.pass}`:s.title;
 }
@@ -106,16 +112,20 @@ function bindRemoval(canvas){
   const tray=$('#removal-tray');
   function overTray(e){
     const r=tray.getBoundingClientRect();
+    const point=view?.pointerToLocal(e.clientX,e.clientY,-.06);
+    if(modelId==='service' && point && Math.abs(point[0])<=2.4 && Math.abs(point[1]+2.46)<=.74)return true;
     return e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom;
   }
   canvas.addEventListener('pointerdown',e=>{
     const step=training.step;
+    if(e.pointerType==='touch' && !e.isPrimary){cancelLift();return;}
     if(!step?.lift || lifted || !e.isPrimary || e.button!==0 || (mode==='ar'&&!tracked))return;
     const target=step.targets[0], [x,y,z]=target.position;
     const point=view?.pointerToLocal(e.clientX,e.clientY,z);
     if(!point || Math.abs(point[0]-x)>target.size[0]/2 || Math.abs(point[1]-y)>target.size[1]/2)return;
     e.preventDefault();e.stopImmediatePropagation();
-    if(training.tool!==step.tool){feedback('Выбери инструмент «'+TOOLS[step.tool].name+'».');return;}
+    if(training.tool!==step.tool){applyResult(training.use(target.id));return;}
+    if(startMechanism(step,target.id,true))return;
     const mesh=view.groups[step.removes];
     if(!mesh)return;
     canvas.setPointerCapture(e.pointerId);
@@ -142,7 +152,74 @@ function bindRemoval(canvas){
 }
 window.addEventListener('blur',cancelLift);
 window.addEventListener('keydown',e=>{if(e.key==='Escape')cancelLift();});
+let openedMechanism=null;
+let releasedStep=null;
+function startMechanism(step,id,fromModel,finishDrop=null){
+  const component=step?.removes??(finishDrop?step?.id:null);
+  if(!step || modelId!=='service' || !['ram1','keyboard','touchpad'].includes(component) ||
+     !step.targets.some(t=>t.id===id) || training.tool!==step.tool || releasedStep===step)return false;
+  const memory=component==='ram1';
+  const moves=finishDrop?(memory?['Опусти модуль до защёлкивания фиксаторов']:['Вдвинь шлейф до метки','Опусти замок ZIF']):memory?['Сдвинь левый фиксатор наружу','Сдвинь правый фиксатор наружу']:
+    ['Подними замок ZIF','Вытяни шлейф из разъёма'];
+  openedMechanism={step,id,fromModel,moves,index:0,memory,finishDrop};
+  $('#mechanism-title').textContent=memory?'Фиксаторы SO-DIMM':'Шлейф и замок ZIF';
+  setupSlider();$('#mechanism-dialog').showModal();return true;
+}
+function setupSlider(){
+  const {moves,index,memory,finishDrop}=openedMechanism;
+  const slider=$('#mechanism-slide');
+  const vertical=finishDrop?(memory||index===1):(!memory&&index===0);
+  slider.value=0;
+  slider.dir=(!finishDrop && index===0)||(finishDrop&&!vertical)?'rtl':'ltr';
+  slider.style.writingMode=vertical?'vertical-lr':'horizontal-tb';
+  slider.classList.toggle('vertical',vertical);
+  $('#mechanism-instruction').textContent=moves[index];slider.setAttribute('aria-label',moves[index]);
+}
+$('#mechanism-slide').addEventListener('change',e=>{
+  if(!openedMechanism || Number(e.target.value)<95)return;
+  const action=openedMechanism;
+  if(++action.index<action.moves.length){setupSlider();return;}
+  $('#mechanism-dialog').close();
+  if(training.step!==action.step || (mode==='ar'&&!tracked))return;
+  releasedStep=action.step;
+  if(action.finishDrop)action.finishDrop();
+  else if(action.fromModel && action.memory)feedback('Фиксаторы открыты. Перенеси память на стол.');
+  else useTarget(action.id);
+});
+$('#mechanism-dialog').addEventListener('close',()=>{openedMechanism=null;});
+$('#exam-mode').onclick=()=>{
+  saveProgress();
+  const url=new URL(location.href);
+  if(exam)url.searchParams.delete('exam');else url.searchParams.set('exam','1');
+  url.searchParams.set('model',modelId);location.assign(url);
+};
+const requestedModel=new URLSearchParams(location.search).get('model');
+if(Object.hasOwn(MODELS,requestedModel)){
+  modelId=requestedModel;training=sessions.get(modelId)??createAssembly(modelId);sessions.set(modelId,training);
+  category=training.step?.item?ITEMS[training.step.item].category:'parts';
+  dialRotation=training.screwProgress*(training.step?.removes?-1:1);
+  const url=new URL(location.href);url.searchParams.delete('model');history.replaceState(null,'',url);
+}
+const expandButton=$('#expand-workshop');
+function setImmersive(active){
+  document.body.classList.toggle('immersive',active);
+  expandButton.setAttribute('aria-pressed',String(active));
+  expandButton.title=active?'Свернуть мастерскую':'На весь экран';
+  expandButton.setAttribute('aria-label',expandButton.title);
+}
+expandButton.onclick=async()=>{
+  if(document.body.classList.contains('immersive')){
+    if(document.fullscreenElement)await document.exitFullscreen();
+    setImmersive(false);return;
+  }
+  setImmersive(true);
+  try{await document.documentElement.requestFullscreen();}catch{}
+  $('#viewer').scrollIntoView({block:'start'});
+};
+document.addEventListener('fullscreenchange',()=>setImmersive(Boolean(document.fullscreenElement)));
 function renderUI(){
+  if(training.step!==releasedStep)releasedStep=null;
+
   cancelLift();
   $('#removal-tray').hidden=!training.step?.lift;
   $('#viewer').classList.toggle('lifting-step',!!training.step?.lift);
@@ -154,10 +231,21 @@ function renderUI(){
 }
 function sync(animateId=null){saveProgress();renderUI();view?.sync(training,animateId);}
 function showSuccess(){
+  const report=$('#exam-report');
+  report.replaceChildren();
+  if(exam){
+    const title=document.createElement('h3');
+    title.textContent=training.errors?'Разбор ошибок':'Экзамен пройден без ошибок';
+    report.append(title);
+    for(const [message,count] of training.snapshot().mistakes){
+      const row=document.createElement('p');row.textContent=count+' × '+message;report.append(row);
+    }
+  }
   $('#success-model').textContent=`${training.model.name}: компоненты установлены, крепления и подключения завершены.`;
   $('#result-steps').textContent=training.index;$('#result-errors').textContent=training.errors;
   const sec=training.elapsed;$('#result-time').textContent=`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;$('#success-dialog').showModal();
 }
+$('#review-exam').onclick=showSuccess;
 function applyResult(result){scheduleSave();
   if(result.type==='step-complete'){
     stopHold();const next=training.step;if(next?.item)category=ITEMS[next.item].category;
@@ -165,11 +253,11 @@ function applyResult(result){scheduleSave();
     if(result.complete)showSuccess();return;
   }
   if(result.type==='screw-ready'){dialRotation=training.screwProgress*(training.step.removes?-1:1);sync();requestFollowFocus();feedback($('#driver-panel p').textContent);return;}
-  if(result.type==='screw-complete'){stopHold();sync();requestFollowFocus();feedback(`Готово. Следующий винт: ${training.step.targets.find(t=>t.id===training.expectedScrew).label.toLowerCase()}.`,'success');return;}
+  if(result.type==='screw-complete'){stopHold();sync();requestFollowFocus();feedback(exam?'Винт обработан.':`Готово. Следующий винт: ${training.step.targets.find(t=>t.id===training.expectedScrew).label.toLowerCase()}.`,'success');return;}
   if(result.type==='target-complete'){sync();feedback('Подключено. Подключи оставшуюся точку.','success');return;}
-  if(result.message)feedback(result.message,['wrong-tool','wrong-item','wrong-target','orientation','screw-order','misaligned','invalid-position'].includes(result.type)?'error':'');
+  if(result.message)feedback(exam?'Действие не выполнено. Проверь свой выбор.':result.message,['wrong-tool','wrong-item','wrong-target','orientation','screw-order','misaligned','invalid-position'].includes(result.type)?'error':'');
 }
-function useTarget(id){if(mode==='ar'&&!tracked){feedback('Наведи камеру на карточку, чтобы увидеть место установки.');return;}applyResult(training.use(id));}
+function useTarget(id){if(mode==='ar'&&!tracked){feedback('Наведи камеру на карточку, чтобы увидеть место установки.');return;}if(startMechanism(training.step,id,false))return;applyResult(training.use(id));}
 function turn(degrees){scheduleSave();
   if(mode==='ar'&&!tracked){stopHold();feedback('Верни карточку в кадр, чтобы продолжить работу отвёрткой.');return;}
   const before=training.screwProgress,required=training.step?.degrees??0;
@@ -179,7 +267,7 @@ function turn(degrees){scheduleSave();
   }
   if(result.type!=='turn')applyResult(result);
 }
-function prepare(){const s=training.step;if(!s)return;partDragging?.cancel();if(s.item){training.select(s.item);category=ITEMS[s.item].category;}training.setTool(s.tool);sync();feedback(s.kind==='screw'?'Отвёртка готова. Выбери отмеченный винт.':isDragStep(s)?'Зажми деталь на столе и перетащи её в корпус. Зелёная подсветка означает, что её можно отпустить.':s.lift?'Зажми деталь на модели и перенеси в лоток «На стол».':'Готово. Теперь нажми на отмеченное место модели.');}
+function prepare(){if(exam)return;const s=training.step;if(!s)return;partDragging?.cancel();if(s.item){training.select(s.item);category=ITEMS[s.item].category;}training.setTool(s.tool);sync();feedback(s.kind==='screw'?'Отвёртка готова. Выбери отмеченный винт.':isDragStep(s)?'Зажми деталь на столе и перетащи её в корпус. Зелёная подсветка означает, что её можно отпустить.':s.lift?'Зажми деталь на модели и перенеси в лоток «На стол».':'Готово. Теперь нажми на отмеченное место модели.');}
 function stopHold(){holdStart=null;if(holdFrame!==null)cancelAnimationFrame(holdFrame);holdFrame=null;}
 function startHold(){if(!training.activeScrew)return;stopHold();holdStart=performance.now();let last=holdStart;const frame=time=>{if(holdStart===null)return;const dt=Math.min(50,time-last);last=time;turn(dt*.36);if(holdStart!==null)holdFrame=requestAnimationFrame(frame);};holdFrame=requestAnimationFrame(frame);}
 $('#hold-turn').addEventListener('pointerdown',e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);startHold();});
@@ -224,8 +312,8 @@ for(const id of ['marker-button','help-marker','scan-marker-link'])$('#'+id).add
 function modeUI(){document.body.classList.toggle('ar-active',mode==='ar');$('#demo-mode').classList.toggle('active',mode==='demo');$('#ar-mode').classList.toggle('active',mode==='ar');$('#demo-mode').setAttribute('aria-pressed',mode==='demo');$('#ar-mode').setAttribute('aria-pressed',mode==='ar');$('.viewer-actions').hidden=mode==='ar';$('#scan-message').hidden=mode!=='ar';$('#tracking-status').textContent=mode==='ar'?'ПОДГОТОВКА КАМЕРЫ':'ИНТЕРАКТИВНАЯ МОДЕЛЬ';}
 function cleanup(){cancelLift();partDragging?.cancel();stopHold();inspectionControls?.destroy();inspectionControls=null;stopScene(scene);scene=null;unit=null;view=null;host.querySelectorAll('video').forEach(v=>{v.srcObject?.getTracks().forEach(t=>t.stop());v.remove();});}
 async function failCamera(message,token){if(token!==generation)return;await buildScene('demo');feedback(message,'error');}
-function defaultZoom(){return training.model.form==='laptop'?(host.clientWidth<450?12.2:8.9):(host.clientWidth<450?10.7:9.7);}
-function homeInspection(){return createInspectionState({distance:defaultZoom(),pitch:training.model.form==='laptop'?-12:-9,roll:training.model.form==='laptop'?-7:-5,baseY:host.clientWidth<450?-.55:-.30});}
+function defaultZoom(){if(modelId==='service')return host.clientWidth<450?13:10.4;return training.model.form==='laptop'?(host.clientWidth<450?12.2:8.9):(host.clientWidth<450?10.7:9.7);}
+function homeInspection(){return createInspectionState({distance:defaultZoom(),pitch:training.model.form==='laptop'?-12:-9,roll:training.model.form==='laptop'?-7:-5,baseY:modelId==='service'?.45:(host.clientWidth<450?-.55:-.30)});}
 function inspectionEnabled(){return !lifted&&mode==='demo'&&!!unit&&!partDragging?.active&&drag===null&&holdStart===null;}
 function updatePose(){
   if(!unit||mode!=='demo')return;
@@ -238,6 +326,7 @@ function resetView(){if(mode!=='demo')return;inspectionControls?.cancel();follow
 function requestFollowFocus(){if(followFocus){pendingFocus=true;flushFocus();}}
 function flushFocus(){if(pendingFocus&&inspectionEnabled()){pendingFocus=false;focusCurrent();}}
 function focusCurrent(){
+  if(exam)return;
   if(!inspectionEnabled())return;
   const s=training.step;if(!s){resetView();return;}
   const id=training.activeScrew??training.expectedScrew,target=s.targets.find(t=>t.id===id)??s.targets.find(t=>!training.doneTargets.has(t.id))??s.targets[0];
@@ -268,7 +357,7 @@ async function buildScene(nextMode){
   if(mode==='ar'){
     const anchor=document.createElement('a-entity');anchor.setAttribute('mindar-image-target','targetIndex: 0');
     anchor.addEventListener('targetFound',()=>{if(token!==generation)return;tracked=true;$('#scan-message').hidden=true;$('#tracking-status').textContent='КАРТОЧКА НАЙДЕНА';});
-    anchor.addEventListener('targetLost',()=>{if(token!==generation)return;tracked=false;cancelLift();partDragging?.cancel();stopHold();$('#scan-message').hidden=false;$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';});current.append(anchor);parent=anchor;
+    anchor.addEventListener('targetLost',()=>{if(token!==generation)return;tracked=false;if($('#mechanism-dialog').open)$('#mechanism-dialog').close();cancelLift();partDragging?.cancel();stopHold();$('#scan-message').hidden=false;$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';});current.append(anchor);parent=anchor;
   }
   unit=document.createElement('a-entity');unit.id='assembly-model';unit.setAttribute('assembly-view',`model: ${modelId}`);if(mode==='ar'){
     unit.setAttribute('scale','.20 .20 .20');
@@ -290,6 +379,27 @@ async function buildScene(nextMode){
         zoom:zoomView,focus:focusCurrent,reset:resetView,changed(active){$('#viewer').classList.toggle('inspecting',active);}
       });
     }
+    if(mode==='ar'){
+      const controller=new AbortController();
+      let ignoreTapUntil=0;
+      bindTouchInspection({canvas:current.canvas,signal:controller.signal,
+        enabled:()=>tracked&&!lifted&&!partDragging?.active,
+        rotate(dx,dy){
+          const rotation=unit.getAttribute('rotation');
+          const base=training.model.form==='laptop'?0:90;
+          unit.setAttribute('rotation',{x:Math.max(base-65,Math.min(base+65,rotation.x+dy*.33)),y:rotation.y,z:rotation.z-dx*.35});
+        },
+        zoom(delta){
+          const scale=Math.max(.09,Math.min(.52,unit.object3D.scale.x*Math.exp(-delta*.0012)));
+          unit.setAttribute('scale',{x:scale,y:scale,z:scale});
+          if(training.model.form!=='laptop')unit.setAttribute('position','z',scale*(training.model.form==='compact'?2.35:2.55));
+        },
+        changed(active){if(active)ignoreTapUntil=Infinity;},
+        onEnd(){ignoreTapUntil=performance.now()+450;}
+      });
+      current.addEventListener('click',e=>{if(performance.now()<ignoreTapUntil)e.stopImmediatePropagation();},{capture:true,signal:controller.signal});
+      inspectionControls={cancel(){},destroy(){controller.abort();}};
+    }
     current.canvas.addEventListener('pointerdown',e=>{const c=current.components.cursor;if(!c)return;c.canvasBounds=current.canvas.getBoundingClientRect();c.onMouseMove(e);current.components.raycaster.checkIntersections();});
     current.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('#render-error').hidden=false;});
     if(mode==='ar')startAR(current,host,{valid:()=>token===generation,ready:()=>{$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';feedback('Камера готова. Положи карточку на стол. Наведи камеру со стороны нижнего края под углом.');},failed:m=>failCamera(m,token)});
@@ -308,6 +418,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){saveProgre
 partDragging=createPartDragging({
   source:$('#drag-source'),inventory:$('#inventory-list'),getTraining:()=>training,getView:()=>view,canInteract:()=>mode!=='ar'||tracked,
   choose(id){stopHold();if(training.selected!==id)training.select(id);else training.setTool('hand');category=ITEMS[id].category;sync();},
+  beforeDrop(point,assessment){
+    if(!assessment?.aligned || !assessment.ready)return false;
+    return startMechanism(training.step,assessment.target.id,false,()=>applyResult(training.drop(point)));
+  },
   result:applyResult,feedback,
   activeChanged(active){if(active)inspectionControls?.cancel();$('#viewer').classList.toggle('placing',active);document.querySelectorAll('.viewer-actions button').forEach(b=>b.disabled=active);},
   rotate(){training.rotatePart();scheduleSave();renderInventory();},

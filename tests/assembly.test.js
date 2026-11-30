@@ -88,3 +88,24 @@ test('a completed scenario can replay its final operation',()=>{
   assert.ok(a.previousStep());assert.equal(a.complete,false);assert.equal(a.step.id,'boot');
   finishStep(a);assert.equal(a.complete,true);
 });
+
+test('mistakes keep the stage and frequency across reload, including legacy saves',()=>{
+  const training=createAssembly('service');
+  training.setTool('ph2');
+  for(let i=0;i<2;i++)training.use(training.step.targets[0].id);
+  const snapshot=training.snapshot();
+  assert.equal(snapshot.errors,2);
+  assert.equal(snapshot.mistakes.length,1);
+  const [message,count]=snapshot.mistakes[0];
+  assert.ok(message.includes(training.step.title));
+  assert.equal(count,2);
+  const restored=createAssembly('service');
+  assert.ok(restored.restore(snapshot));
+  assert.deepEqual(restored.snapshot().mistakes,snapshot.mistakes);
+  delete snapshot.mistakes;
+  assert.ok(restored.restore(snapshot));
+  assert.equal(restored.errors,2);
+  assert.deepEqual(restored.snapshot().mistakes,[]);
+  restored.reset();
+  assert.equal(restored.errors,0);
+});

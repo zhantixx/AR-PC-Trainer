@@ -136,11 +136,10 @@ const serviceTitles = {
 };
 const nitroSteps = laptop();
 function nitroStep(id){return nitroSteps.find(step=>step.id===id);}
-nitroStep('panel-screws').targets.push(
-  point('lid9','Боковой винт 9',-2.17,0,.65),
-  point('lid10','Боковой винт 10',2.17,0,.65),
-  point('lid11','Центральный винт 11',0,.08,.65)
-);
+// Normalized from Acer's lower case diagram (AN515-46/47, figure 1-2).
+const coverHoles=[[-2.04,1.4],[0,1.47],[2.04,1.4],[-2.18,.28],[2.20,.26],
+  [-2.21,-.52],[-2.20,-1.46],[-.71,-1.46],[.72,-1.46],[2.23,-1.46],[.15,.16]];
+nitroStep('panel-screws').targets=coverHoles.map(([x,y],i)=>point('lid'+(i+1),i===10?'Центральный винт 11':'Винт крышки '+(i+1),x,y,.65));
 nitroStep('battery-screws').targets = [point('bat1','Винт аккумулятора',0,-1.3,.28)];
 nitroStep('board-screws').targets = nitroStep('board-screws').targets.slice(0,3);
 const shieldPosition = nitroSteps.indexOf(nitroStep('ram1'))+1;

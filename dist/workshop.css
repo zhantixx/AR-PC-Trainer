@@ -64,3 +64,27 @@ main{width:94%;max-width:1720px;margin:auto}.intro{display:flex;justify-content:
 #removal-tray.ready { background:#bce989; color:#193014; border-style:solid; }
 .viewer.lifting-step canvas { touch-action:none; }
 .viewer.lifting-step .navigation-tip { visibility:hidden; }
+
+#exam-mode {margin:12px 0;grid-column:1;justify-self:start}
+.exam :is(.required-tool,#prepare-button,#hint-button,#task-description,.route,#focus-step,#focus-screw,#mobile-prepare,#previous-step,#placement-hint,.scene-label){display:none!important}
+#exam-report {max-height:30dvh;overflow:auto;text-align:left}
+.mechanism-dialog{width:min(370px,90vw)}
+.mechanism-dialog form{float:right}
+.mechanism-dialog form button{background:transparent;color:inherit;font-size:24px}
+.mechanism-dialog h2{padding-right:1.5rem}
+.mechanism-track{background:#172320;border-radius:12px;border:1px solid var(--line);display:grid;place-items:center;height:160px;padding:20px}
+#mechanism-slide{width:100%;accent-color:var(--lime);touch-action:none;cursor:grab}
+#mechanism-slide.vertical{width:42px;height:120px}
+.viewer-top #expand-workshop{margin-left:auto;margin-right:8px;font-size:22px}
+.immersive header,.immersive .intro,.immersive footer,.immersive .workshop-footer{display:none}
+.immersive main{width:100%;max-width:none;margin:0}
+.immersive .viewer{min-height:95dvh}
+.viewer .scene-host canvas{touch-action:none}
+.touch-tip{display:none}
+@media(pointer:coarse){
+  .mouse-tip{display:none}.touch-tip{display:inline}
+  body:not(.ar-active) .navigation-tip{display:block;top:135px;left:15px;right:58px}
+}
+@media (min-width:651px) and (max-width:1000px){
+  .guide #exam-mode{grid-row:5}
+}

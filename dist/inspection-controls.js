@@ -1,3 +1,27 @@
+export function bindTouchInspection({canvas,enabled,rotate,zoom,changed,onEnd,signal}){
+  let pair=null,finishing=false;
+  function measure(touches){
+    const [a,b]=touches;
+    return {x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,
+      distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+  }
+  canvas.addEventListener('touchstart',e=>{
+    if(e.touches.length!==2||!enabled())return;
+    e.preventDefault();pair=measure(e.touches);finishing=true;changed(true);
+  },{signal,passive:false});
+  canvas.addEventListener('touchmove',e=>{
+    if(!pair||e.touches.length!==2||!enabled())return;
+    e.preventDefault();
+    const next=measure(e.touches);
+    rotate(next.x-pair.x,next.y-pair.y);
+    zoom(Math.log(pair.distance/next.distance)/.0012,0,next.x,next.y);
+    pair=next;
+  },{signal,passive:false});
+  for(const type of ['touchend','touchcancel'])canvas.addEventListener(type,e=>{
+    if(finishing){e.preventDefault();pair=null;onEnd();changed(false);finishing=e.touches.length>0;}
+  },{signal,passive:false});
+}
+
 export function createInspectionControls({canvas,scene,enabled,rotate,pan,zoom,focus,reset,changed}){
   const abort=new AbortController(),signal=abort.signal;
   let gesture=null,ignoreUntil=0;
@@ -27,6 +51,7 @@ export function createInspectionControls({canvas,scene,enabled,rotate,pan,zoom,f
   // A-Frame emits its own click on mouse-up. Stop that event after a drag so
   // inspecting the case cannot turn into an assembly action on a hotspot.
   scene.addEventListener('click',e=>{if(gesture?.moved||performance.now()<ignoreUntil){e.preventDefault();e.stopImmediatePropagation();}},{signal,capture:true});
+  bindTouchInspection({canvas,enabled,rotate,zoom,changed,signal,onEnd(){ignoreUntil=performance.now()+450;}});
   canvas.addEventListener('wheel',e=>{
     if(!enabled())return;e.preventDefault();finish();zoom(e.deltaY,e.deltaMode,e.clientX,e.clientY);
   },{signal,passive:false});

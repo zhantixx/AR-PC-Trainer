@@ -29,6 +29,7 @@ AFRAME.registerComponent('assembly-view',{
     if(this.model.form==='laptop')this.buildLaptop();else this.buildDesktop();
     decorateCase(this.root,{compact:this.model.form==='compact',laptop:this.model.form==='laptop'});
     for(const [id,g] of Object.entries(this.groups))decorateComponent(id,g,{laptop:this.model.form==='laptop'});
+    if(this.model.id==='service')this.buildBench();
     this.buildDriver();
     this.el.sceneEl.emit('assembly-ready',{view:this});
   },
@@ -89,7 +90,77 @@ AFRAME.registerComponent('assembly-view',{
     const wifi=this.part('wifi');box(wifi,.53,.39,.05,1.22,-.28,.19,'#476d67');box(wifi,.34,.3,.025,1.22,-.28,.23,'#aab7af');text(wifi,'Wi-Fi',1.22,-.28,.25,.28,'#344a42');
     const panel=this.part('panel');this.panelMesh=box(panel,4.63,3.12,.05,0,0,.55,'#9ab3bd',.7);this.panelMesh.material=new T.MeshStandardMaterial({color:'#a7bdc7',metalness:.6,roughness:.6,transparent:true,opacity:.14,depthWrite:false});
     for(let i=0;i<15;i++)box(panel,.018,.26,.015,-1.9+i*.085,.85,.59,'#4f6770');
+    if(this.model.id==='service'){
+      const outline=new T.Shape();
+      const corners=[[-2.28,-1.39],[-2.13,-1.56],[2.13,-1.56],[2.28,-1.39],[2.28,1.32],[2.05,1.56],[-2.05,1.56],[-2.28,1.32]];
+      corners.forEach(([x,y],i)=>i?outline.lineTo(x,y):outline.moveTo(x,y));outline.closePath();
+      this.panelMesh.geometry=new T.ExtrudeGeometry(outline,{depth:.04,bevelEnabled:true,bevelSegments:2,bevelSize:.035,bevelThickness:.015});
+      this.panelMesh.geometry.translate(0,0,-.022);
+      this.panelMesh.material.color.setHex(0x32383c);
+      for(const x of [-1.65,1.65]){
+        const foot=box(panel,.86,.13,.05,x,1.30,.61,'#252628');foot.rotation.z=Math.sign(x)*.15;
+        box(panel,.66,.12,.04,x,-1.23,.61,'#24282b');
+        const accent=box(base,.32,.07,.12,x*1.28,1.51,-.03,'#952a30');accent.rotation.z=-Math.sign(x)*.4;
+        for(let j=0;j<13;j++)box(cooler,.038,.29,.15,x-.36+j*.06,1.36,.25,'#535252');
+      }
+      for(let col=0;col<10;col++)for(let row=0;row<9;row++){
+        const vent=box(panel,.28,.022,.015,-1.8+.40*col,.25+row*.079,.589,'#202529');
+        vent.rotation.z=(col<3?-.12:col>6?.12:0);
+      }
+      for(const x of [-.72,.47])box(board,.08,.21,.08,x,.02,.27,'#c2c5bf');
+      for(const x of [-.73,.12]){
+        box(board,.36,.105,.06,x,-.37,.23,'#d7cec1');
+        box(board,.30,.045,.045,x,-.40,.27,'#242322');
+      }
+      box(cooler,.57,.42,.08,.37,.66,.26,'#a57c52');
+      wire(cooler,[[-1.61,1.05,.34],[-.9,.7,.40],[.36,.72,.40],[1.59,1.12,.34]],'#bc8753',.048);
+    }
     this.buildCables(true);
+  },
+  buildBench(){
+    const table=group(this.root);
+    table.position.set(0,-2.46,-.16);
+    box(table,4.8,1.48,.09,0,0,0,'#283031');
+    this.bench=[];
+    const slots=[
+      ['panel','Крышка','panel-screws'],['battery','АКБ','battery-screws'],
+      ['cooler','Радиатор','cooler-screws'],['board','Плата','board-screws'],
+      ['ssd','SSD','ssd-screw'],['shield','Экран','shield-screw'],
+      ['ram1','SO-DIMM'],['wifi','Wi-Fi','wifi-screw']
+    ];
+    slots.forEach(([id,label,fixing],i)=>{
+      const cell=group(table);cell.position.set(-1.8+1.2*(i%4),i<4?.37:-.35,.06);
+      box(cell,1.15,.67,.04,0,0,0,'#43534b');
+      const copy=this.groups[id].clone(true);
+      if(id==='panel'){
+        const lid=copy.children[0];lid.material=lid.material.clone();
+        lid.material.opacity=1;lid.material.transparent=false;lid.material.depthWrite=true;
+      }
+      copy.visible=true;copy.updateMatrixWorld(true);
+      const bounds=new T.Box3().setFromObject(copy);
+      const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+      const scale=Math.min(.91/size.x,.31/size.y,1);
+      copy.scale.multiplyScalar(scale);copy.position.sub(center.multiplyScalar(scale));
+      copy.position.y+=.10;copy.position.z+=.09;cell.add(copy);
+      text(cell,label,0,-.24,.04,.97);
+      const step=this.model.steps.find(s=>s.id===fixing);
+      const screws=(step?.targets??[]).map((_,n)=>{
+        const head=fastener(cell,[-.43+n*.086,-.12,.06]);head.scale.setScalar(.51);return head;
+      });
+      this.bench.push({id,fixing,step,copy,screws});
+    });
+  },
+  updateBench(training){
+    const done=training.completed,step=training.step;
+    for(const cell of this.bench??[]){
+      cell.copy.visible=done.has('remove-'+cell.id)&&!done.has(cell.id);
+      if(!cell.step)continue;
+      const count=cell.screws.length;
+      let removed=done.has('remove-'+cell.fixing)&&!done.has(cell.fixing)?count:0;
+      if(step?.removes===cell.fixing)removed=Math.max(0,training.fastenersDone-(cell.step.passes-1)*count);
+      if(step?.id===cell.fixing)removed=count-Math.min(count,training.fastenersDone);
+      cell.screws.forEach((mesh,i)=>mesh.visible=i<removed);
+    }
   },
   buildCables(laptop){
     const ids=laptop?['fan-cable','display','keyboard','touchpad','speakers','antennas','battery-cable','ac']:['fan-cable','atx','eps','pcie','front','usb','audio','case-fan','ac'];
@@ -141,8 +212,9 @@ AFRAME.registerComponent('assembly-view',{
   },
   movePreview(point,assessment,rotation=0){
     if(!this.preview)return;this.preview.object.visible=!!point;if(!point)return;
-    const p=assessment?.aligned&&assessment.ready!==false?assessment.snap:point;
+    const p=!document.body.classList.contains('exam')&&assessment?.aligned&&assessment.ready!==false?assessment.snap:point;
     this.preview.object.position.set(p[0],p[1],p[2]+.13);this.preview.object.rotation.z=-rotation*Math.PI/180;
+    if(document.body.classList.contains('exam'))return;
     for(const el of this.hotspots){const matched=assessment?.target?.id===el.dataset.target;el.setAttribute('material','color',matched&&assessment.aligned&&assessment.ready!==false?'#80edbe':'#c5d5b9');el.setAttribute('material','opacity',matched&&assessment.aligned&&assessment.ready!==false?.32:.09);}
   },
   endPreview(){
@@ -193,7 +265,7 @@ AFRAME.registerComponent('assembly-view',{
     }
     this.driver.visible=!!training.activeScrew;
     if(training.activeScrew){const p=s.targets.find(t=>t.id===training.activeScrew).position;this.driver.position.set(...p);this.driver.rotation.z=-this.driverAngle;}
-    this.renderHotspots();this.lastDone=done;
+    this.updateBench(training);this.renderHotspots();this.lastDone=done;
     if(this.panelMesh){this.panelMesh.material.opacity=this.cutaway?.13:.92;}
   },
   renderHotspots(){
@@ -210,6 +282,7 @@ AFRAME.registerComponent('assembly-view',{
       const marker=new T.Group();
       if(isPoint){const ring=new T.Mesh(new T.TorusGeometry(.17,.016,6,36),new T.MeshBasicMaterial({color:expected?'#c1f77f':'#80917b',depthTest:false,transparent:true,opacity:.9}));ring.position.z=.035;ring.renderOrder=10;marker.add(ring);if(s.kind==='screw')text(marker,String(i+1),0,0,.19,.22,expected?'#efffde':'#b0c0a5');}
       else{const line=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(t.size[0],t.size[1],.04)),new T.LineBasicMaterial({color:'#bce980',transparent:true,opacity:.85,depthTest:false}));line.renderOrder=10;marker.add(line);}
+      if(document.body.classList.contains('exam')){marker.visible=false;el.setAttribute('material','opacity',0);}
       el.setObject3D('marker',marker);el.addEventListener('click',()=>this.el.sceneEl.emit('assembly-use',{id:t.id}));this.el.append(el);this.hotspots.push(el);
     }
     const ray=this.el.sceneEl.components.raycaster;if(ray?.initialized)ray.refreshObjects();

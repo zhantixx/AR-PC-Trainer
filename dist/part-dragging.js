@@ -1,6 +1,6 @@
 import {assessPlacement,isDragStep} from './placement.js';
 
-export function createPartDragging({source,inventory,getTraining,getView,canInteract,choose,result,feedback,status,activeChanged,rotate}){
+export function createPartDragging({source,inventory,getTraining,getView,canInteract,choose,beforeDrop,result,feedback,status,activeChanged,rotate}){
   let active=null,ignoreClickUntil=0;
   const getTarget=()=>{const t=getTraining();return t.step?.targets.find(p=>!t.doneTargets.has(p.id))??t.step?.targets[0];};
   function assess(point){const t=getTraining(),a=assessPlacement(t.step,point,t.rotation);a.ready=t.selected===t.step?.item&&t.tool===t.step?.tool;return a;}
@@ -45,7 +45,7 @@ export function createPartDragging({source,inventory,getTraining,getView,canInte
     if(!active)return;if(!stillValid()){cancel('Перетаскивание отменено.');return;}
     const {point,moved}=end();
     if(!moved||!point){getView()?.sync(getTraining());feedback(point?'Зажми деталь и перенеси её к разъёму.':'Деталь возвращена на стол.');return;}
-    result(getTraining().drop(point));
+    if(!beforeDrop?.(point,assess(point)))result(getTraining().drop(point));
   }
   const startSource=e=>{if(e.button!==0||e.isPrimary===false)return;begin(getTraining().selected,e);};
   source.addEventListener('pointerdown',startSource);
