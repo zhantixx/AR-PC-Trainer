@@ -56,7 +56,7 @@ const workTools = $('#work-tools');
 workTools.open = !matchMedia('(max-width: 650px)').matches;
 function renderTools(){
   $('#equipped-tool').textContent=TOOLS[training.tool].name;
-  $('#tools').innerHTML=Object.entries(TOOLS).filter(([id])=>!TOOLS[id].service || training.model.id==='service').map(([id,t])=>`<button data-tool="${id}" class="${training.tool===id?'active':''}" aria-pressed="${training.tool===id}" title="${t.name}" aria-label="${t.name}">${svg(t.icon)}${t.short}</button>`).join('');
+  $('#tools').innerHTML=Object.entries(TOOLS).filter(([id])=>!TOOLS[id].service || training.model.id==='service').map(([id,t])=>`<button data-tool="${id}" class="${training.tool===id?'active':''}" aria-pressed="${training.tool===id}" title="${t.name}" aria-label="${t.name}">${id==='hand'?svg(t.icon):`<img class="tool-thumbnail" src="./assets/tool-${id}.png" alt="">`}${t.short}</button>`).join('');
 }
 function renderTask(){
   $('#review-exam').hidden=!exam||!training.complete;

@@ -94,3 +94,5 @@ main{width:94%;max-width:1720px;margin:auto}.intro{display:flex;justify-content:
 #pin-ar:disabled{opacity:.55}
 .ar-active .viewer-top{gap:3px;flex-wrap:wrap}
 .ar-active #expand-workshop{margin-right:0}
+
+.toolbelt .tool-thumbnail{width:36px;height:28px;object-fit:contain;flex:none;pointer-events:none}

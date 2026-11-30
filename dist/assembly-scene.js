@@ -1,3 +1,4 @@
+import {createWorkshopTool} from './workshop-tools.js';
 import './board.js';
 import {MODELS} from './assembly-data.js';
 import {hardwareMaterial,bevelGeometry,hardwareFan,smallPart,decorateCase,decorateComponent,installStudio,disposeHardware,hbox,hlabel} from './hardware.js';
@@ -177,9 +178,13 @@ AFRAME.registerComponent('assembly-view',{
     }
   },
   buildDriver(){
-    this.driver=group(this.root);this.driver.visible=false;
-    cyl(this.driver,.025,.62,0,0,.38,'#c7cfbc');cyl(this.driver,.085,.30,0,0,.83,'#bce980');
-    for(let i=0;i<6;i++){const m=box(this.driver,.025,.025,.25,Math.cos(i*Math.PI/3)*.077,Math.sin(i*Math.PI/3)*.077,.84,'#334832');}
+    this.driver=group(this.root);
+    this.toolModels={};
+    for(const id of ['ph2','ph0','paste','pick','wipe']){
+      const model=createWorkshopTool(id);
+      model.visible=false;this.driver.add(model);this.toolModels[id]=model;
+    }
+    this.driver.visible=false;
   },
   touchTarget(x,y){
     const scene=this.el.sceneEl,rect=scene.canvas.getBoundingClientRect();
@@ -276,8 +281,17 @@ AFRAME.registerComponent('assembly-view',{
         mesh.position.z=t.position[2]+.02-.065*fraction;
       }
     }
-    this.driver.visible=!!training.activeScrew;
-    if(training.activeScrew){const p=s.targets.find(t=>t.id===training.activeScrew).position;this.driver.position.set(...p);this.driver.rotation.z=-this.driverAngle;}
+    const tool=this.toolModels[training.tool];
+    for(const model of Object.values(this.toolModels))model.visible=model===tool;
+    this.driver.visible=!!tool&&!!s;
+    if(this.driver.visible){
+      const active=s.targets.find(t=>t.id===training.activeScrew);
+      const contact=active??(!document.body.classList.contains('exam')&&s.tool===training.tool&&s.kind!=='screw'?s.targets[0]:null);
+      this.driver.position.set(...(contact?.position??[1.38,-1.04,1.12]));
+      this.driver.rotation.set(contact?-.33:-.98,contact?.15:.38,0);
+      this.driver.position.z+=contact?.025:.05;
+      tool.rotation.z=active?-this.driverAngle:0;
+    }
     this.updateBench(training);this.renderHotspots();this.lastDone=done;
     if(this.panelMesh){this.panelMesh.material.opacity=this.cutaway?.13:.92;}
   },
@@ -302,7 +316,8 @@ AFRAME.registerComponent('assembly-view',{
   },
   setCutaway(value){this.cutaway=value;if(this.panelMesh)this.panelMesh.material.opacity=value?.13:.92;},
   turnVisual(degrees){
-    this.driverAngle+=degrees*Math.PI/180;this.driver.rotation.z=-this.driverAngle;
+    this.driverAngle+=degrees*Math.PI/180;
+    const tool=this.toolModels[this.training.tool];if(tool)tool.rotation.z=-this.driverAngle;
     const s=this.training?.step,id=this.training?.activeScrew;
     const head=this.fasteners.get((s?.removes??s?.id)+'/'+id);
     if(head){head.rotation.z-=degrees*Math.PI/180;head.position.z-=.065*degrees/(s.degrees*s.passes);}
