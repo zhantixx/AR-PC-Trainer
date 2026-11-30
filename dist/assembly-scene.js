@@ -181,6 +181,19 @@ AFRAME.registerComponent('assembly-view',{
     cyl(this.driver,.025,.62,0,0,.38,'#c7cfbc');cyl(this.driver,.085,.30,0,0,.83,'#bce980');
     for(let i=0;i<6;i++){const m=box(this.driver,.025,.025,.25,Math.cos(i*Math.PI/3)*.077,Math.sin(i*Math.PI/3)*.077,.84,'#334832');}
   },
+  touchTarget(x,y){
+    const scene=this.el.sceneEl,rect=scene.canvas.getBoundingClientRect();
+    scene.object3D.updateMatrixWorld(true);
+    scene.camera.updateMatrixWorld(true);
+    let closest=null,best=23;
+    for(const el of this.hotspots){
+      const p=el.object3D.getWorldPosition(new T.Vector3()).project(scene.camera);
+      if(p.z < -1 || p.z > 1)continue;
+      const distance=Math.hypot(rect.left+(p.x+1)*rect.width/2-x,rect.top+(1-p.y)*rect.height/2-y);
+      if(distance<best){best=distance;closest=el.dataset.target;}
+    }
+    return closest;
+  },
   pointerToLocal(clientX,clientY,z=0){
     const scene=this.el.sceneEl,canvas=scene.canvas;if(!canvas||!scene.camera)return null;
     const r=canvas.getBoundingClientRect();if(clientX<r.left||clientX>r.right||clientY<r.top||clientY>r.bottom)return null;

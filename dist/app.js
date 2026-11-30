@@ -396,9 +396,34 @@ async function buildScene(nextMode){
     }
   }parent.append(unit);
   current.addEventListener('assembly-ready',e=>{if(token!==generation)return;view=e.detail.view;view.setCutaway(cutaway);view.sync(training);updatePose();});
-  current.addEventListener('assembly-use',e=>{if(!training.step?.lift)useTarget(e.detail.id);});
+  let suppressCursorUntil=0;
+  current.addEventListener('assembly-use',e=>{
+    if(performance.now()>=suppressCursorUntil&&!training.step?.lift)useTarget(e.detail.id);
+  });
   current.addEventListener('renderstart',()=>{
     if(token!==generation)return;
+    const canvas=current.canvas;
+    let tap=null;
+    canvas.addEventListener('pointerdown',e=>{
+      if(e.pointerType!=='touch')return;
+      suppressCursorUntil=Infinity;
+      tap=e.isPrimary?{id:e.pointerId,x:e.clientX,y:e.clientY,step:training.step}:null;
+    },true);
+    canvas.addEventListener('pointermove',e=>{
+      if(tap?.id===e.pointerId&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>12)tap=null;
+    },true);
+    canvas.addEventListener('pointercancel',e=>{
+      if(e.pointerType==='touch'){tap=null;suppressCursorUntil=performance.now()+600;}
+    },true);
+    canvas.addEventListener('pointerup',e=>{
+      if(e.pointerType!=='touch')return;
+      suppressCursorUntil=performance.now()+600;
+      const start=tap;tap=null;
+      if(start?.id!==e.pointerId||!training.step||start.step!==training.step||training.step.lift||
+        (mode==='ar'&&!tracked)||Math.hypot(e.clientX-start.x,e.clientY-start.y)>12)return;
+      const id=view?.touchTarget(e.clientX,e.clientY);
+      if(id)useTarget(id);
+    },true);
     view?.studio();bindRemoval(current.canvas);
     if(mode==='demo'){
       current.canvas.setAttribute('tabindex','0');current.canvas.setAttribute('aria-label','Осмотр компьютера. Мышью — вращение, колесом — масштаб, правой кнопкой — сдвиг. Стрелки — вращение, Shift и стрелки — сдвиг, F — фокус этапа, Home — общий вид.');
