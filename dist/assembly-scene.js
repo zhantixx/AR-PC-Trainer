@@ -23,7 +23,7 @@ function fastener(parent,p,color='#c1c8b6'){
 function release(g){disposeHardware(g);}
 
 AFRAME.registerComponent('assembly-view',{
-  schema:{model:{default:'tower'}},
+  schema:{model:{default:'tower'},workshop:{default:false}},
   init(){
     this.model=MODELS[this.data.model];this.groups={};this.rotors=[];this.fasteners=new Map();this.hotspots=[];this.lastDone=new Set();this.animations=[];this.cutaway=true;this.driverAngle=0;
     this.root=new T.Group();this.el.setObject3D('unit',this.root);
@@ -39,6 +39,7 @@ AFRAME.registerComponent('assembly-view',{
       box(gpu,.19,.19,.18,.53,-.58,.55,'#20262d');
     }
     if(this.model.id==='service')this.buildBench();
+    if(this.data.workshop)this.buildWorktable();
     this.buildDriver();
     this.el.sceneEl.emit('assembly-ready',{view:this});
   },
@@ -168,9 +169,75 @@ AFRAME.registerComponent('assembly-view',{
     }
     this.buildCables(true);
   },
+  buildWorktable(){
+    const laptop=this.model.form==='laptop',service=this.model.id==='service';
+    const table=group(this.root);
+    if(laptop)table.position.z=-.312;
+    else{table.rotation.x=-Math.PI/2;table.position.y=-(this.model.form==='compact'?2.325:2.5)-.24;}
+    const rows=Math.ceil(this.model.steps.filter(step=>step.kind==='place').length/2);
+    const width=service?6.9:10.6,depth=service?6.7:Math.max(5.8,rows*1.3+.3),center=service?-.55:0;
+    box(table,width,depth,.19,0,center,-.12,'#8b684b',.06);
+    box(table,width-.12,depth-.12,.035,0,center,-.015,'#495652',.05);
+    for(const x of [-1,1])for(const y of [-1,1]){
+      box(table,.22,.23,2.1,x*(width/2-.32),center+y*(depth/2-.36),-1.25,'#303839',.7);
+    }
+    box(table,width-.52,.15,.29,0,center+depth/2-.34,-.31,'#414847',.65);
+    this.table=table;this.stock=new Map();
+    if(service){
+      // Seat the existing parts organizer on the mat.
+      this.benchTray.position.z=table.position.z+.047;
+    }
+  },
+  syncStock(training){
+    if(!this.table||this.model.id==='service')return;
+    const steps=this.model.steps.filter(step=>step.kind==='place');
+    steps.forEach((step,i)=>{
+      let display=this.stock.get(step.id);
+      if(!display){
+        let raw;
+        if(this.board && step.item==='board'){
+          const board=this.board.components['pc-board']?.group;
+          if(!board)return;
+          raw=board.clone(true);
+        }else if(this.board && ['ram','ssd','cpu'].includes(step.item))raw=smallPart(step.item);
+        else raw=this.groups[step.id]?.clone(true);
+        if(!raw)return;
+        raw.visible=true;raw.position.set(0,0,0);
+        if(step.item==='ram')raw.rotation.y=Math.PI/2;
+        if(step.id==='panel'){
+          const glass=raw.children.find(o=>o.material?.transparent);
+          if(glass){glass.material=glass.material.clone();glass.material.opacity=.55;}
+        }
+        raw.updateMatrixWorld(true);
+        const bounds=new T.Box3().setFromObject(raw),size=bounds.getSize(new T.Vector3());
+        const scale=Math.min(1,2.22/size.x,1.12/size.y);
+        raw.scale.setScalar(scale);
+        const center=bounds.getCenter(new T.Vector3());
+        raw.position.set(-center.x*scale,-center.y*scale,-bounds.min.z*scale);
+        display=group(this.table);display.add(raw);
+        display.position.set(i%2?3.75:-3.75,((Math.ceil(steps.length/2)-1)/2-Math.floor(i/2))*1.30,.004);
+        this.stock.set(step.id,display);
+      }
+      display.visible=!training.completed.has(step.id);
+    });
+  },
+  tableItemAt(x,y){
+    if(!this.table)return null;
+    const parts=this.model.id==='service'?this.bench.map(cell=>[cell.id,cell.copy]):[...this.stock];
+    const scene=this.el.sceneEl,r=scene.canvas.getBoundingClientRect(),ray=new T.Raycaster();
+    scene.object3D.updateMatrixWorld(true);scene.camera.updateMatrixWorld(true);
+    ray.setFromCamera(new T.Vector2((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2),scene.camera);
+    let nearest=null,distance=Infinity;
+    for(const [id,mesh] of parts){
+      if(!mesh.visible)continue;
+      const hit=ray.intersectObject(mesh,true)[0],step=this.model.steps.find(s=>s.id===id);
+      if(hit&&step?.item&&hit.distance<distance){nearest=step.item;distance=hit.distance;}
+    }
+    return nearest;
+  },
   buildBench(){
     const table=group(this.root);
-    table.position.set(0,-2.46,-.16);
+    this.benchTray=table;table.position.set(0,-2.46,-.16);
     box(table,4.8,1.48,.09,0,0,0,'#283031');
     this.bench=[];
     const slots=[
@@ -276,7 +343,11 @@ AFRAME.registerComponent('assembly-view',{
     raw.traverse(o=>{if(!o.material)return;const originals=Array.isArray(o.material)?o.material:[o.material];const replacements=originals.map(m=>{
       if(!clones.has(m)){const copy=m.clone();copy.transparent=true;copy.opacity=Math.min(m.opacity,.94);copy.depthTest=false;copy.depthWrite=false;clones.set(m,copy);records.push({original:m,copy});}return clones.get(m);
     });o.material=Array.isArray(o.material)?replacements:replacements[0];o.renderOrder=20;});
-    this.root.add(object);this.preview={object,raw,owned,records};object.rotation.z=-rotation*Math.PI/180;return true;
+    const stockId=(this.training?.step?.item===itemId?this.training.step:null)?.id??
+      this.model.steps.find(s=>s.item===itemId&&!this.training.completed.has(s.id))?.id;
+    const source=this.table&&(this.stock.get(stockId)??this.bench?.find(c=>c.id===stockId)?.copy);
+    const restoreSource=source?.visible?source:null;if(restoreSource)restoreSource.visible=false;
+    this.root.add(object);this.preview={object,raw,owned,records,restoreSource};object.rotation.z=-rotation*Math.PI/180;return true;
   },
   movePreview(point,assessment,rotation=0){
     if(!this.preview)return;this.preview.object.visible=!!point;if(!point)return;
@@ -287,6 +358,7 @@ AFRAME.registerComponent('assembly-view',{
   },
   endPreview(){
     const p=this.preview;if(!p)return;
+    if(p.restoreSource)p.restoreSource.visible=true;
     this.root.remove(p.object);if(p.owned)p.raw.traverse(o=>o.geometry?.dispose());
     for(const {original,copy} of p.records){copy.dispose();if(p.owned&&!original.userData?.shared){original.map?.dispose();original.dispose();}}
     this.preview=null;
@@ -343,7 +415,7 @@ AFRAME.registerComponent('assembly-view',{
       this.driver.position.z+=contact?.025:.05;
       tool.rotation.z=active?-this.driverAngle:0;
     }
-    this.updateBench(training);this.renderHotspots();this.lastDone=done;
+    this.syncStock(training);this.updateBench(training);this.renderHotspots();this.lastDone=done;
     if(this.panelMesh){this.panelMesh.material.opacity=this.cutaway?.13:.92;}
   },
   renderHotspots(){

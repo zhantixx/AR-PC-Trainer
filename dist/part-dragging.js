@@ -72,5 +72,5 @@ export function createPartDragging({source,inventory,getTraining,getView,canInte
     const offsets={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]};
     if(offsets[e.key]){e.preventDefault();const [x,y]=offsets[e.key],factor=e.shiftKey?2:1;update([active.point[0]+x*factor,active.point[1]+y*factor,active.point[2]]);}
   },true);
-  return{cancel,get active(){return!!active;}};
+  return{begin,cancel,get active(){return!!active;}};
 }
