@@ -42,7 +42,7 @@ function release(g){disposeHardware(g);}
 AFRAME.registerComponent('assembly-view',{
   schema:{model:{default:'tower'},workshop:{default:false}},
   init(){
-    this.model=MODELS[this.data.model];this.groups={};this.rotors=[];this.fasteners=new Map();this.hotspots=[];this.lastDone=new Set();this.animations=[];this.cutaway=true;this.driverAngle=0;
+    this.model=MODELS[this.data.model];this.groups={};this.rotors=[];this.fasteners=new Map();this.hotspots=[];this.lastDone=new Set();this.animations=[];this.cutaway=false;this.driverAngle=0;
     this.root=new T.Group();this.el.setObject3D('unit',this.root);
     if(this.model.form==='laptop')this.buildLaptop();else this.buildDesktop();
     decorateCase(this.root,{compact:this.model.form==='compact',laptop:this.model.form==='laptop'});
@@ -106,7 +106,10 @@ AFRAME.registerComponent('assembly-view',{
     const psu=this.part('psu');box(psu,1.98,.82,.94,-.62,-1.68,-.10,'#222d27',.7);const pf=fan(psu,-.85,-1.68,.42,.29);this.rotors.push(pf.rotor);text(psu,compact?'450 W':'650 W',-.15,-1.64,.44,.43);
     const gpu=this.part('gpu');box(gpu,2.1,.63,.36,-.38,-.66,.16,'#25332c',.7);box(gpu,2.1,.07,.41,-.38,-.31,.2,'#9da98c',.7);
     for(const x of [-.93,-.17]){const gf=fan(gpu,x,-.66,.41,.25);this.rotors.push(gf.rotor);}text(gpu,'GRAPHICS',.42,-.66,.44,.4);
-    const panel=this.part('panel');const glass=box(panel,3.53,h-.23,.04,0,0,.96,'#9bb6a1',.1);glass.material=new T.MeshStandardMaterial({color:'#a7c3ad',transparent:true,opacity:.12,metalness:.15,roughness:.18,depthWrite:false});this.panelMesh=glass;
+    const panel=this.part('panel');
+    this.panelMesh=box(panel,3.53,h-.23,.04,0,0,.96,compact?'#d1d5d4':'#39434c');
+    this.panelMesh.material=this.coverMaterial(compact?'#d1d5d4':'#39434c');
+    for(let i=0;i<12;i++)box(panel,.17,.025,.012,-1.08+(i%4)*.23,.74-Math.floor(i/4)*.085,.984,compact?'#626e73':'#20272d');
     for(const y of [-h/2+.15,h/2-.15])box(panel,3.53,.06,.06,0,y,.97,edge,.7);
     const ties=this.part('tidy');for(let i=0;i<3;i++)box(ties,.27,.05,.09,.94,-1.35-i*.25,.12,'#bfccaf');
     this.buildCables(false);
@@ -145,7 +148,10 @@ AFRAME.registerComponent('assembly-view',{
     for(let i=0;i<2;i++)wire(cooler,[[-1.65,.92,.3],[-.85,.6+i*.12,.37],[.38,1.08+i*.12,.36],[1.6,.98,.3]],'#bb9053',.045);
     const battery=this.part('battery');box(battery,3.85,.72,.15,0,-.99,.18,'#17272d');for(let i=0;i<3;i++)box(battery,1.16,.58,.02,-1.25+i*1.25,-.99,.27,'#24373a');text(battery,this.model.id==='service'?'Li-ion / NITRO':'Li-ion  /  54 Wh',0,-.99,.292,1.4,'#99b2b6');
     const wifi=this.part('wifi');box(wifi,.53,.39,.05,1.22,-.28,.19,'#476d67');box(wifi,.34,.3,.025,1.22,-.28,.23,'#aab7af');text(wifi,'Wi-Fi',1.22,-.28,.25,.28,'#344a42');
-    const panel=this.part('panel');this.panelMesh=box(panel,4.63,3.12,.05,0,0,.55,'#9ab3bd',.7);this.panelMesh.material=new T.MeshStandardMaterial({color:'#a7bdc7',metalness:.6,roughness:.6,transparent:true,opacity:.14,depthWrite:false});
+    const panel=this.part('panel');
+    const coverColor=this.model.id==='service'?'#363b40':'#8797a7';
+    this.panelMesh=box(panel,4.63,3.12,.05,0,0,.55,coverColor);
+    this.panelMesh.material=this.coverMaterial(coverColor);
     // A removable skirt overlaps the chassis rim when the lid is fitted.
     for(const x of [-2.28,2.28])box(panel,.09,2.76,.21,x,0,.448,'#414951');
     for(const y of [-1.55,1.55])box(panel,4.28,.10,.21,0,y,.448,'#414951');
@@ -160,7 +166,6 @@ AFRAME.registerComponent('assembly-view',{
       corners.forEach(([x,y],i)=>i?outline.lineTo(x,y):outline.moveTo(x,y));outline.closePath();
       this.panelMesh.geometry=new T.ExtrudeGeometry(outline,{depth:.04,bevelEnabled:true,bevelSegments:2,bevelSize:.035,bevelThickness:.015});
       this.panelMesh.geometry.translate(0,0,-.022);
-      this.panelMesh.material.color.setHex(0x32383c);
       for(const x of [-1.65,1.65]){
         const foot=box(panel,.86,.13,.05,x,1.30,.61,'#252628');foot.rotation.z=Math.sign(x)*.15;
         box(panel,.66,.12,.04,x,-1.23,.61,'#24282b');
@@ -236,8 +241,7 @@ AFRAME.registerComponent('assembly-view',{
         raw.visible=true;raw.position.set(0,0,0);
         if(step.item==='ram')raw.rotation.y=Math.PI/2;
         if(step.id==='panel'){
-          const glass=raw.children.find(o=>o.material?.transparent);
-          if(glass){glass.material=glass.material.clone();glass.material.opacity=.55;}
+          raw.children[0].material=this.coverMaterial(this.panelMesh.material.color);
         }
         raw.updateMatrixWorld(true);
         const bounds=new T.Box3().setFromObject(raw),size=bounds.getSize(new T.Vector3());
@@ -390,7 +394,7 @@ AFRAME.registerComponent('assembly-view',{
     raw.visible=true;raw.updateMatrixWorld(true);const center=new T.Box3().setFromObject(raw).getCenter(new T.Vector3());raw.position.sub(center);
     const object=new T.Group();object.add(raw);const records=[],clones=new Map();
     raw.traverse(o=>{if(!o.material)return;const originals=Array.isArray(o.material)?o.material:[o.material];const replacements=originals.map(m=>{
-      if(!clones.has(m)){const copy=m.clone();copy.transparent=true;copy.opacity=Math.min(m.opacity,.94);copy.depthTest=false;copy.depthWrite=false;clones.set(m,copy);records.push({original:m,copy});}return clones.get(m);
+      if(!clones.has(m)){const copy=m.clone();copy.transparent=true;copy.opacity=m===this.panelMesh.material?1:Math.min(m.opacity,.94);copy.depthTest=false;copy.depthWrite=false;clones.set(m,copy);records.push({original:m,copy});}return clones.get(m);
     });o.material=Array.isArray(o.material)?replacements:replacements[0];o.renderOrder=20;});
     const stockId=(this.training?.step?.item===itemId?this.training.step:null)?.id??
       this.model.steps.find(s=>s.item===itemId&&!this.training.completed.has(s.id))?.id;
@@ -466,7 +470,7 @@ AFRAME.registerComponent('assembly-view',{
     }
     for(const [id,{model}] of this.toolSlots??[])model.visible=id!==training.tool||!s;
     this.syncStock(training);this.updateBench(training);this.renderHotspots();this.lastDone=done;
-    if(this.panelMesh){this.panelMesh.material.opacity=this.cutaway?.13:.92;}
+
   },
   renderHotspots(){
     for(const el of this.hotspots){el.object3D.traverse(o=>{o.geometry?.dispose();if(o.material?.map){o.material.map.dispose();o.material.dispose();}});el.remove();}this.hotspots=[];
@@ -487,7 +491,15 @@ AFRAME.registerComponent('assembly-view',{
     }
     const ray=this.el.sceneEl.components.raycaster;if(ray?.initialized)ray.refreshObjects();
   },
-  setCutaway(value){this.cutaway=value;if(this.panelMesh)this.panelMesh.material.opacity=value?.13:.92;},
+  coverMaterial(color){
+    return new T.MeshStandardMaterial({color,metalness:.36,roughness:.57});
+  },
+  setCutaway(value){
+    this.cutaway=value;
+    const material=this.panelMesh.material;
+    material.transparent=value;material.opacity=value?.16:1;material.depthWrite=!value;
+    material.needsUpdate=true;
+  },
   turnVisual(degrees){
     this.driverAngle+=degrees*Math.PI/180;
     const tool=this.toolModels[this.training.tool];if(tool)tool.rotation.z=-this.driverAngle;

@@ -36,7 +36,7 @@ function saveProgress(){
 function scheduleSave(){
   if(pendingSave===null)pendingSave=setTimeout(saveProgress,250);
 }
-let category=training.step?.item?ITEMS[training.step.item].category:'parts',mode='demo',scene=null,unit=null,view=null,tracked=false,generation=0,cutaway=true,dialRotation=training.screwProgress*(training.step?.removes?-1:1),holdStart=null,holdFrame=null;
+let category=training.step?.item?ITEMS[training.step.item].category:'parts',mode='demo',scene=null,unit=null,view=null,tracked=false,generation=0,cutaway=false,dialRotation=training.screwProgress*(training.step?.removes?-1:1),holdStart=null,holdFrame=null;
 let partDragging=null;
 let inspection=createInspectionState(),inspectionControls=null,followFocus=false,pendingFocus=false;
 const svg=id=>`<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
