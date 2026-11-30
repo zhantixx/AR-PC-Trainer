@@ -309,7 +309,7 @@ $('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());
 $('#model-note-button').addEventListener('click',()=>{$('#note-title').textContent=training.model.name;$('#note-copy').textContent=training.model.note;$('#note-dialog').showModal();});
 function marker(){closeDialogs();$('#marker-dialog').showModal();}
 for(const id of ['marker-button','help-marker','scan-marker-link'])$('#'+id).addEventListener('click',marker);
-function modeUI(){document.body.classList.toggle('ar-active',mode==='ar');$('#demo-mode').classList.toggle('active',mode==='demo');$('#ar-mode').classList.toggle('active',mode==='ar');$('#demo-mode').setAttribute('aria-pressed',mode==='demo');$('#ar-mode').setAttribute('aria-pressed',mode==='ar');$('.viewer-actions').hidden=mode==='ar';$('#scan-message').hidden=mode!=='ar';$('#tracking-status').textContent=mode==='ar'?'ПОДГОТОВКА КАМЕРЫ':'ИНТЕРАКТИВНАЯ МОДЕЛЬ';}
+function modeUI(){const pin=$('#pin-ar');pin.hidden=mode!=='ar';pin.disabled=true;pin.textContent='Закрепить';pin.setAttribute('aria-pressed','false');pin.onclick=null;document.body.classList.toggle('ar-active',mode==='ar');$('#demo-mode').classList.toggle('active',mode==='demo');$('#ar-mode').classList.toggle('active',mode==='ar');$('#demo-mode').setAttribute('aria-pressed',mode==='demo');$('#ar-mode').setAttribute('aria-pressed',mode==='ar');$('.viewer-actions').hidden=mode==='ar';$('#scan-message').hidden=mode!=='ar';$('#tracking-status').textContent=mode==='ar'?'ПОДГОТОВКА КАМЕРЫ':'ИНТЕРАКТИВНАЯ МОДЕЛЬ';}
 function cleanup(){cancelLift();partDragging?.cancel();stopHold();inspectionControls?.destroy();inspectionControls=null;stopScene(scene);scene=null;unit=null;view=null;host.querySelectorAll('video').forEach(v=>{v.srcObject?.getTracks().forEach(t=>t.stop());v.remove();});}
 async function failCamera(message,token){if(token!==generation)return;await buildScene('demo');feedback(message,'error');}
 function defaultZoom(){if(modelId==='service')return host.clientWidth<450?13:10.4;return training.model.form==='laptop'?(host.clientWidth<450?12.2:8.9):(host.clientWidth<450?10.7:9.7);}
@@ -340,6 +340,7 @@ function zoomView(delta,deltaMode=0,x,y){
   const anchor=Number.isFinite(x)&&Number.isFinite(y)?view?.pointerToLocal(x,y,target?.position[2]??0):null;
   inspection=zoomInspection(inspection,wheelFactor(delta,deltaMode,host.clientHeight),anchor);updatePose();
 }
+AFRAME.registerComponent('workshop-ar-pose',{tick(){this.el.capturePose?.();}});
 async function buildScene(nextMode){
   const token=++generation;cleanup();mode=nextMode;tracked=false;modeUI();$('#render-error').hidden=true;
   if(mode==='ar'){
@@ -351,13 +352,41 @@ async function buildScene(nextMode){
   current.setAttribute('embedded','');current.setAttribute('renderer','antialias: true; alpha: true; colorManagement: true; precision: medium');
   for(const attr of ['vr-mode-ui','xr-mode-ui','device-orientation-permission-ui','loading-screen'])current.setAttribute(attr,'enabled: false');
   current.setAttribute('cursor','rayOrigin: mouse; fuse: false');current.setAttribute('raycaster','objects: .assembly-hit; interval: 30');
-  if(mode==='ar')current.setAttribute('mindar-image','imageTargetSrc: ./assets/marker.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; maxTrack: 1');
+  if(mode==='ar')current.setAttribute('mindar-image','imageTargetSrc: ./assets/marker.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; maxTrack: 1; filterMinCF: 0.001; filterBeta: 10; warmupTolerance: 4; missTolerance: 12');
   current.innerHTML=`<a-entity light="type: ambient; color: #d5dce8; intensity: .55"></a-entity><a-entity light="type: directional; color: #fff6ec; intensity: 2.0" position="-3 4 7"></a-entity><a-entity light="type: directional; color: #cadcf0; intensity: .65" position="4 -1 4"></a-entity><a-camera position="${mode==='ar'?'0 0 0':`0 0 ${inspection.distance}`}" fov="40" near=".01" far="100" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera>`;
   let parent=current;
   if(mode==='ar'){
     const anchor=document.createElement('a-entity');anchor.setAttribute('mindar-image-target','targetIndex: 0');
-    anchor.addEventListener('targetFound',()=>{if(token!==generation)return;tracked=true;$('#scan-message').hidden=true;$('#tracking-status').textContent='КАРТОЧКА НАЙДЕНА';});
-    anchor.addEventListener('targetLost',()=>{if(token!==generation)return;tracked=false;if($('#mechanism-dialog').open)$('#mechanism-dialog').close();cancelLift();partDragging?.cancel();stopHold();$('#scan-message').hidden=false;$('#tracking-status').textContent='ПОИСК КАРТОЧКИ';});current.append(anchor);parent=anchor;
+    current.append(anchor);
+    // MindAR hides its anchor on loss. Keep a sibling with the last rendered pose.
+    const mount=document.createElement('a-entity');
+    mount.setAttribute('workshop-ar-pose','');
+    mount.object3D.visible=false;
+    mount.object3D.matrixAutoUpdate=false;
+    const pin=$('#pin-ar');
+    let pinned=false;
+    function updateTrackingLabel(){
+      $('#tracking-status').textContent=pinned?'ЗАКРЕПЛЕНО НА ЭКРАНЕ':anchor.object3D.visible?'КАРТОЧКА НАЙДЕНА':'ПОЗИЦИЯ СОХРАНЕНА';
+    }
+    mount.capturePose=()=>{
+      if(pinned || !anchor.object3D.visible || token!==generation)return;
+      mount.object3D.matrix.copy(anchor.object3D.matrix);
+      mount.object3D.matrixWorldNeedsUpdate=true;
+      mount.object3D.visible=true;
+      if(!tracked){
+        tracked=true;pin.disabled=false;$('#scan-message').hidden=true;
+        updateTrackingLabel();
+      }
+    };
+    anchor.addEventListener('targetFound',()=>queueMicrotask(()=>{if(token===generation)updateTrackingLabel();}));
+    anchor.addEventListener('targetLost',()=>queueMicrotask(()=>{if(tracked&&token===generation)updateTrackingLabel();}));
+    pin.onclick=()=>{
+      pinned=!pinned;
+      pin.textContent=pinned?'Открепить':'Закрепить';
+      pin.setAttribute('aria-pressed',String(pinned));
+      updateTrackingLabel();
+    };
+    current.append(mount);parent=mount;
   }
   unit=document.createElement('a-entity');unit.id='assembly-model';unit.setAttribute('assembly-view',`model: ${modelId}`);if(mode==='ar'){
     unit.setAttribute('scale','.20 .20 .20');

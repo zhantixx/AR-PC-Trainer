@@ -88,3 +88,9 @@ main{width:94%;max-width:1720px;margin:auto}.intro{display:flex;justify-content:
 @media (min-width:651px) and (max-width:1000px){
   .guide #exam-mode{grid-row:5}
 }
+
+#pin-ar{border:1px solid #718260;border-radius:8px;background:#1b261e;color:#e3efda;padding:5px 8px;font-size:13px;pointer-events:auto}
+#pin-ar[aria-pressed=true]{color:#142010;background:#bcdf9c}
+#pin-ar:disabled{opacity:.55}
+.ar-active .viewer-top{gap:3px;flex-wrap:wrap}
+.ar-active #expand-workshop{margin-right:0}
