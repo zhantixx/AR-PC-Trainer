@@ -253,7 +253,7 @@ AFRAME.registerComponent('assembly-view',{
         display.position.set(i%2?3.75:-3.75,((Math.ceil(steps.length/2)-1)/2-Math.floor(i/2))*1.30,.004);
         this.stock.set(step.id,display);
       }
-      display.visible=!training.completed.has(step.id);
+      display.visible=training.model.steps[0]?.removes?training.completed.has('remove-'+step.id)&&!training.completed.has(step.id):!training.completed.has(step.id);
     });
   },
   tableToolAt(x,y){
@@ -323,11 +323,12 @@ AFRAME.registerComponent('assembly-view',{
   },
   updateBench(training){
     const done=training.completed,step=training.step;
+    const assemblyOnly=!training.model.steps[0]?.removes;
     for(const cell of this.bench??[]){
-      cell.copy.visible=done.has('remove-'+cell.id)&&!done.has(cell.id);
+      cell.copy.visible=(assemblyOnly||done.has('remove-'+cell.id))&&!done.has(cell.id);
       if(!cell.step)continue;
       const count=cell.screws.length;
-      let removed=done.has('remove-'+cell.fixing)&&!done.has(cell.fixing)?count:0;
+      let removed=(assemblyOnly||done.has('remove-'+cell.fixing))&&!done.has(cell.fixing)?count:0;
       if(step?.removes===cell.fixing)removed=Math.max(0,training.fastenersDone-(cell.step.passes-1)*count);
       if(step?.id===cell.fixing)removed=count-Math.min(count,training.fastenersDone);
       cell.screws.forEach((mesh,i)=>mesh.visible=i<removed);
@@ -419,7 +420,7 @@ AFRAME.registerComponent('assembly-view',{
   sync(training,animateId=null){
     this.training=training;const done=training.completed,s=training.step;
     if(s?.removes){
-      for(const step of this.model.steps){
+      for(const step of training.model.steps){
         if(step.removes && !done.has(step.id))done.add(step.removes);
       }
     }
@@ -509,7 +510,7 @@ AFRAME.registerComponent('assembly-view',{
   },
   hint(){this.hintUntil=performance.now()+5000;},
   tick(time,dt){
-    if(this.training?.complete)for(const rotor of this.rotors)rotor.rotation.z-=(dt||16)*.008;
+    if(this.training?.complete&&!this.training.model.steps.at(-1)?.removes)for(const rotor of this.rotors)rotor.rotation.z-=(dt||16)*.008;
     this.animations=this.animations.filter(a=>{const t=Math.min(1,(performance.now()-a.start)/600);a.g.position.z=.65*Math.pow(1-t,3);return t<1;});
     if(this.hintUntil&&performance.now()<this.hintUntil)for(const el of this.hotspots)el.setAttribute('material','opacity',.25+Math.sin(time/130)*.18);
   },

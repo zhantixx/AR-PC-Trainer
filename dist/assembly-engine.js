@@ -1,9 +1,9 @@
-import {MODELS,ITEMS,TOOLS} from './assembly-data.js';
+import {MODELS,ITEMS,TOOLS,scenarioModel} from './assembly-data.js';
 import {isDragStep,assessPlacement,placementHint} from './placement.js';
 
-export function createAssembly(modelId='tower',now=()=>Date.now()){
+export function createAssembly(modelId='tower',now=()=>Date.now(),path='default'){
   if(!Object.hasOwn(MODELS,modelId))throw new Error('Unknown model');
-  const model=MODELS[modelId];let index=0,tool='hand',selected=null,rotation=0,errors=0,started=now(),finished=null,active=null;
+  const model=scenarioModel(modelId,path);let index=0,tool='hand',selected=null,rotation=0,errors=0,started=now(),finished=null,active=null;
   const mistakes=new Map();
   const completed=new Set(),doneTargets=new Set(),screwTurns=new Map();let queueIndex=0,totalTurns=0;
   const current=()=>model.steps[index]??null;

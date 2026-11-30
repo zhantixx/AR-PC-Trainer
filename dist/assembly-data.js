@@ -165,3 +165,30 @@ models.service = {
   time: '30–40 минут', steps: [...removal, ...nitroSteps.filter(step => step.id !== 'film')]
 };
 export const MODELS = Object.freeze(models);
+
+const desktopRemovalTitles={
+  boot:'Заверши работу компьютера','psu-on':'Выключи блок питания',ac:'Отсоедини сетевой кабель',
+  'panel-screws':'Выкрути винты боковой панели',panel:'Сними боковую панель',tidy:'Освободи кабели из держателей',
+  'case-fan':'Отключи вентиляторы корпуса',audio:'Отсоедини HD_AUDIO',usb:'Отсоедини передний USB',
+  front:'Отсоедини PWR_SW',pcie:'Отключи питание видеокарты',eps:'Отсоедини питание процессора',
+  atx:'Отсоедини питание платы','gpu-screws':'Выкрути винты видеокарты',gpu:'Освободи защёлку PCIe и извлеки видеокарту',
+  'psu-screws':'Выкрути винты блока питания',psu:'Извлеки блок питания','fan-cable':'Отсоедини CPU_FAN',
+  ram2:'Открой защёлки и извлеки второй модуль DIMM',ram1:'Открой защёлки и извлеки первый модуль DIMM',
+  'socket-close':'Открой прижимную рамку',cpu:'Извлеки процессор','socket-open':'Опусти пустую рамку'
+};
+export function scenarioModel(id,path){
+  const model=MODELS[id];
+  if(path!=='assembly'&&path!=='disassembly')return model;
+  const steps=model.steps.filter(s=>!s.removes);
+  if(path==='assembly')return {...model,steps};
+  if(id==='service')return {...model,steps:model.steps.filter(s=>s.removes)};
+  const titles=model.form==='laptop'?serviceTitles:{...serviceTitles,...desktopRemovalTitles};
+  const reverse=steps.filter(s=>!['film','gpu-open','ram-open'].includes(s.id)).reverse().map(s=>{
+    const screw=s.kind==='screw',lift=s.kind==='place';
+    return {...s,id:'remove-'+s.id,removes:s.id,lift,item:null,tool:screw?s.tool:'hand',
+      kind:screw?'screw':'action',chapter:'Разборка',title:titles[s.id],
+      description:screw?'Выбери винт и вращай отвёртку против часовой стрелки.':lift?'Перенеси снятую деталь в лоток «На стол».':'Выбери отмеченную точку на модели.',
+      order:screw?[...(s.order??s.targets.map((_,i)=>i))].reverse():undefined};
+  });
+  return {...model,steps:reverse};
+}

@@ -96,3 +96,5 @@ main{width:94%;max-width:1720px;margin:auto}.intro{display:flex;justify-content:
 .ar-active #expand-workshop{margin-right:0}
 
 .toolbelt .tool-thumbnail{width:36px;height:28px;object-fit:contain;flex:none;pointer-events:none}
+
+.scenario-picker{display:flex;align-items:center;gap:12px;margin:0 0 14px;color:#d5dfd2}.scenario-picker select{background:#243127;color:#e9f6de;border:1px solid #586953;border-radius:8px;padding:9px 12px;font:inherit}
