@@ -91,6 +91,12 @@ AFRAME.registerComponent('pc-board', {
     for(let i=0;i<7;i++)cylinder(g,.036,.09,-1.25,-.86-i*.105,.12,'#b8ac68');
     for(let i=0;i<12;i++){box(g,.036,.08,.05,-.91+i*.11,-1.63,.095,'#b4aa6f');}
     label(g,'CPU',-.22,1.09,.21,.28,'#d0e4b4');
+    if(this.data.assembly){
+      for(const [x,y] of [[-.533,1.653],[.347,-1.693],[1.28,-1.24],[-1.133,-1.373]]){
+        box(g,.21,.15,.18,x,y,.127,'#2b3338');
+        box(g,.16,.10,.026,x,y,.224,'#11191b');
+      }
+    }
     decorateBoard(g);
     this.zones={};
     for(const [id,p] of Object.entries(PARTS)) {

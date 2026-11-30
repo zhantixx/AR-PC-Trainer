@@ -76,6 +76,8 @@ export function decorateCase(root,{compact=false,laptop=false}={}){
   const vent=new T.Mesh(new T.PlaneGeometry(.35,compact?4.30:4.65),meshMaterial);vent.position.set(1.63,0,.64);root.add(vent);
   hbox(root,.16,.16,.04,1.64,2.12,.69,'#10161c');hcyl(root,.045,.009,1.64,2.12,.716,'#a1c7ca',.7);
   for(let i=0;i<2;i++)hbox(root,.15,.047,.025,1.64,1.83-i*.16,.72,'#111923');
+  hbox(root,1.6,.25,.038,-.55,-2.21,.027,'#343b41');
+  for(const x of [-1.27,.17])hbox(root,.065,.26,.67,x,-2.21,-.29,'#343b41');
   hlabel(root,compact?'CORE / mATX':'FORGE / ATX',-.55,-2.21,.06,1.25,'#78848e','PRECISION ASSEMBLY / LAB SERIES');
 }
 export function decorateComponent(id,g,{laptop=false}={}){
@@ -85,7 +87,7 @@ export function decorateComponent(id,g,{laptop=false}={}){
     for(let i=0;i<3;i++){hbox(g,.18,.09,.035,.11,-1.63-i*.13,.39,'#1b222a');for(let j=0;j<3;j++)hbox(g,.026,.028,.009,.05+j*.05,-1.63-i*.13,.415,'#8d7e59',.7);}
   }else if(id==='gpu'){
     for(let i=0;i<10;i++)hbox(g,.12,.01,.025,-1.21+i*.17,-.35,.43,'#5a636e',.7);
-    hbox(g,1.94,.033,.08,-.38,-1.0,.16,'#16332b');for(let i=0;i<20;i++)hbox(g,.036,.05,.009,-1.16+i*.078,-1.02,.20,'#b9a15b',.8);
+    hbox(g,1.04,.085,.044,-.69,-.995,.20,'#16332b');for(let i=0;i<20;i++)hbox(g,.031,.055,.007,-1.16+i*.049,-1.016,.224,'#b9a15b',.8);
     hbox(g,.075,.69,.035,-1.49,-.66,.25,'#89939d',.85);hlabel(g,'PCIe GRAPHICS',.02,-.36,.46,.86,'#acb8c1');
   }else if(id==='cooler'){
     const cx=laptop?-.85:-.615,cy=laptop?.6:1.015;
