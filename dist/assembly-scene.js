@@ -1,6 +1,6 @@
 import {createWorkshopTool} from './workshop-tools.js';
 import './board.js';
-import {MODELS} from './assembly-data.js';
+import {MODELS,TOOLS} from './assembly-data.js';
 import {hardwareMaterial,bevelGeometry,hardwareFan,smallPart,decorateCase,decorateComponent,installStudio,disposeHardware,hbox,hlabel} from './hardware.js';
 const T=AFRAME.THREE;
 const mats=new Map();
@@ -12,6 +12,23 @@ function text(g,str,x,y,z,w=.8,color='#c4d8b5'){
   const c=document.createElement('canvas');c.width=512;c.height=96;const ctx=c.getContext('2d');ctx.font='500 38px Segoe UI, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(str,256,48);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
   const mesh=new T.Mesh(new T.PlaneGeometry(w,w*96/512),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));mesh.position.set(x,y,z);g.add(mesh);return mesh;
+}
+function oakSurface(width,depth){
+  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
+  const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(canvas.width,canvas.height);
+  let seed=7129;
+  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+    const plank=Math.floor(y/64);
+    const grain=y+.019*x+3.2*Math.sin(x*.008+plank)+1.6*Math.sin(x*.018+y*.025);
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const tone=9*Math.sin(grain*.76)+5*Math.sin(grain*.29)+3*Math.sin(grain*2.9)+
+      5*Math.sin(plank*2.1)+(seed/4294967296-.5)*9-(y%64===0?25:0);
+    const index=(y*canvas.width+x)*4;
+    pixels.data.set([168+tone,111+tone*.80,67+tone*.58,255],index);
+  }
+  ctx.putImageData(pixels,0,0);
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  return new T.Mesh(new T.BoxGeometry(width,depth,.21),new T.MeshStandardMaterial({map,roughness:.68,metalness:0}));
 }
 function wire(g,points,color='#819363',radius=.025){const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));const m=new T.Mesh(new T.TubeGeometry(curve,20,radius,6,false),mat(color,.2));g.add(m);return m;}
 function fan(parent,x,y,z,r=.44){
@@ -175,14 +192,28 @@ AFRAME.registerComponent('assembly-view',{
     if(laptop)table.position.z=-.312;
     else{table.rotation.x=-Math.PI/2;table.position.y=-(this.model.form==='compact'?2.325:2.5)-.24;}
     const rows=Math.ceil(this.model.steps.filter(step=>step.kind==='place').length/2);
-    const width=service?6.9:10.6,depth=service?6.7:Math.max(5.8,rows*1.3+.3),center=service?-.55:0;
-    box(table,width,depth,.19,0,center,-.12,'#8b684b',.06);
-    box(table,width-.12,depth-.12,.035,0,center,-.015,'#495652',.05);
+    const width=service?8.0:10.6,depth=service?6.7:Math.max(5.8,rows*1.3+.3),center=service?-.55:0;
+    const top=oakSurface(width,depth);top.position.set(0,center,-.105);table.add(top);
     for(const x of [-1,1])for(const y of [-1,1]){
       box(table,.22,.23,2.1,x*(width/2-.32),center+y*(depth/2-.36),-1.25,'#303839',.7);
     }
     box(table,width-.52,.15,.29,0,center+depth/2-.34,-.31,'#414847',.65);
     this.table=table;this.stock=new Map();
+    const toolIds=Object.keys(TOOLS).filter(id=>id!=='hand'&&(!TOOLS[id].service||service));
+    this.toolSlots=new Map();
+    toolIds.forEach((id,i)=>{
+      const slot=group(table),model=createWorkshopTool(id);
+      if(service)slot.position.set(i<3?-3.13:3.13,.92-(i%3)*1.12,.01);
+      else slot.position.set((i-(toolIds.length-1)/2)*1.30,laptop?-2.19:-1.76,.01);
+      box(slot,1.26,.66,.036,0,0,.015,'#383d38',.06);
+      if(['ph0','ph2','paste'].includes(id))model.rotation.y=Math.PI/2;
+      model.updateMatrixWorld(true);
+      const bounds=new T.Box3().setFromObject(model),middle=bounds.getCenter(new T.Vector3());
+      model.position.set(-middle.x,.075-middle.y,.034-bounds.min.z);
+      slot.add(model);
+      text(slot,TOOLS[id].short,0,-.22,.038,1.04,'#ece5d8');
+      this.toolSlots.set(id,{slot,model});
+    });
     if(service){
       // Seat the existing parts organizer on the mat.
       this.benchTray.position.z=table.position.z+.047;
@@ -220,6 +251,24 @@ AFRAME.registerComponent('assembly-view',{
       }
       display.visible=!training.completed.has(step.id);
     });
+  },
+  tableToolAt(x,y){
+    if(!this.toolSlots)return null;
+    const scene=this.el.sceneEl,r=scene.canvas.getBoundingClientRect(),ray=new T.Raycaster();
+    scene.object3D.updateMatrixWorld(true);scene.camera.updateMatrixWorld(true);
+    ray.setFromCamera(new T.Vector2((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2),scene.camera);
+    let distance=Infinity,tool=null;
+    for(const [id,{slot}] of this.toolSlots){
+      const hit=ray.intersectObject(slot,true)[0];
+      if(hit&&hit.distance<distance){distance=hit.distance;tool=id;}
+    }
+    if(!tool)return null;
+    ray.far=distance-.005;
+    const solids=[];
+    this.root.traverseVisible(object=>{
+      if(object.isMesh&&object.material?.opacity>.7)solids.push(object);
+    });
+    return ray.intersectObjects(solids,false).length?null:tool;
   },
   tableItemAt(x,y){
     if(!this.table)return null;
@@ -415,6 +464,7 @@ AFRAME.registerComponent('assembly-view',{
       this.driver.position.z+=contact?.025:.05;
       tool.rotation.z=active?-this.driverAngle:0;
     }
+    for(const [id,{model}] of this.toolSlots??[])model.visible=id!==training.tool||!s;
     this.syncStock(training);this.updateBench(training);this.renderHotspots();this.lastDone=done;
     if(this.panelMesh){this.panelMesh.material.opacity=this.cutaway?.13:.92;}
   },

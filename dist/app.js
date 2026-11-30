@@ -282,7 +282,12 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])dial.addEv
 dial.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();turn(90);}});
 $('#close-driver').addEventListener('click',()=>{stopHold();training.cancelScrew();sync();});
 $('#inventory-list').addEventListener('click',e=>{const button=e.target.closest('[data-item]');if(!button)return;stopHold();training.select(button.dataset.item);sync();feedback(`В руках: ${ITEMS[training.selected].name}.`);});
-$('#tools').addEventListener('click',e=>{const button=e.target.closest('[data-tool]');if(!button)return;partDragging?.cancel();stopHold();training.setTool(button.dataset.tool);if(matchMedia('(max-width: 650px)').matches)workTools.open=false;sync();feedback(`Инструмент: ${TOOLS[training.tool].name}.`);});
+function equipTool(id){
+  partDragging?.cancel();stopHold();training.setTool(id);
+  if(matchMedia('(max-width: 650px)').matches)workTools.open=false;
+  sync();feedback('В руках: '+TOOLS[id].name+'.');
+}
+$('#tools').addEventListener('click',e=>{const button=e.target.closest('[data-tool]');if(button)equipTool(button.dataset.tool);});
 $('#target-buttons').addEventListener('click',e=>{const button=e.target.closest('[data-target]');if(button)useTarget(button.dataset.target);});
 $('#parts-tab').addEventListener('click',()=>{category='parts';renderInventory();});$('#cables-tab').addEventListener('click',()=>{category='cables';renderInventory();});
 $('#rotate-part').addEventListener('click',()=>{training.rotatePart();scheduleSave();renderInventory();feedback(`Поворот детали: ${training.rotation}°. Совмести ключ и направление разъёма.`);});
@@ -314,12 +319,12 @@ function cleanup(){cancelLift();partDragging?.cancel();stopHold();inspectionCont
 async function failCamera(message,token){if(token!==generation)return;await buildScene('demo');feedback(message,'error');}
 function defaultZoom(){
   const aspect=host.clientWidth/Math.max(1,host.clientHeight);
-  const halfWidth=modelId==='service'?3.6:5.55;
+  const halfWidth=modelId==='service'?4.4:5.55;
   return Math.max(modelId==='service'?10:12,halfWidth/(Math.max(.35,aspect)*Math.tan(Math.PI/9))+1.5);
 }
 function homeInspection(){
   const laptop=training.model.form==='laptop';
-  return createInspectionState({distance:defaultZoom(),pitch:laptop?-26:22,yaw:laptop?-9:-12,roll:0,baseY:laptop?.28:.48});
+  return createInspectionState({distance:defaultZoom(),pitch:laptop?-26:22,yaw:laptop?-9:-12,roll:0,baseY:laptop?.4:1.10});
 }
 function inspectionEnabled(){return !lifted&&mode==='demo'&&!!unit&&!partDragging?.active&&drag===null&&holdStart===null;}
 function updatePose(){
@@ -410,7 +415,26 @@ async function buildScene(nextMode){
   current.addEventListener('renderstart',()=>{
     if(token!==generation)return;
     const canvas=current.canvas;
-    let tap=null;
+    let tap=null,toolPress=null;
+    if(mode==='demo'){
+      canvas.addEventListener('pointerdown',e=>{
+        toolPress=null;
+        if(e.pointerType==='mouse')suppressCursorUntil=0;
+        if(!e.isPrimary||e.button!==0||!training.step)return;
+        const id=view?.tableToolAt(e.clientX,e.clientY);
+        if(!id)return;
+        tap=null;toolPress={id,pointer:e.pointerId,x:e.clientX,y:e.clientY};
+        suppressCursorUntil=performance.now()+700;e.stopImmediatePropagation();
+        canvas.setPointerCapture(e.pointerId);
+      },true);
+      canvas.addEventListener('pointerup',e=>{
+        if(toolPress?.pointer!==e.pointerId)return;
+        const press=toolPress;toolPress=null;suppressCursorUntil=performance.now()+500;
+        e.stopImmediatePropagation();
+        if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<12)equipTool(training.tool===press.id?'hand':press.id);
+      },true);
+      canvas.addEventListener('pointercancel',()=>{toolPress=null;},true);
+    }
     canvas.addEventListener('pointerdown',e=>{
       if(e.pointerType!=='touch')return;
       suppressCursorUntil=Infinity;
